@@ -133,6 +133,37 @@ class BurnDownModeTest {
         String start(String alias,String type){return crew.startOwnShip(new Account(alias,alias,alias,"light",null),type);}
         void sink(String id)throws Exception{BurnDownModeTest.sink(session,id);publish();}
     }
+    @Test void firstLoginAfterBurnDownStartsTheDefaultProfileOnlyOnce() throws Exception {
+        var f = new Fixture();
+        var profile = new GameConfigProfile("standard", "Standard", Map.of(), "islands", "BURN_DOWN");
+        var field = GameStateService.class.getDeclaredField("profiles");
+        field.setAccessible(true);
+        field.set(f.game, new GameConfigProfileService() {
+            public Optional<GameConfigProfile> findDefault() { return Optional.of(profile); }
+            public List<GameConfigProfile.Summary> findAll() { throw new UnsupportedOperationException(); }
+            public Optional<GameConfigProfile> findById(String id) { throw new UnsupportedOperationException(); }
+            public GameConfigProfile setDefault(String id) { throw new UnsupportedOperationException(); }
+            public GameConfigProfile save(String id, String name, List<GameConfigParameter> parameters, String setup, String mode) {
+                throw new UnsupportedOperationException();
+            }
+        });
+
+        f.start("FIRST", "torpedo-boat");
+        f.sink("D1");
+        tick(f.session);
+        f.publish();
+        assertEquals("finished", f.game.snapshot().state());
+
+        String player = f.start("SECOND", "torpedo-boat");
+        assertEquals("running", f.game.snapshot().state());
+        assertEquals(GameMode.BURN_DOWN, f.game.gameMode());
+        assertEquals("islands", f.game.currentSetupId());
+        assertTrue(f.game.snapshot().ships().stream().anyMatch(ship -> player.equals(ship.controlledBy())));
+        Object round = f.game.recruitmentRoundIdentity();
+        f.start("THIRD", "torpedo-boat");
+        assertSame(round, f.game.recruitmentRoundIdentity());
+    }
+
     @Test void deadSubmarineDriverCanJoinAnOccupiedBoat() throws Exception {
         var f=new Fixture();
         var one=f.start("ONE","torpedo-boat"); var two=f.start("TWO","torpedo-boat"); var sub=f.start("SUB","submarine");

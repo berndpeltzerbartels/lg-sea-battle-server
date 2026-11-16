@@ -193,4 +193,10 @@ class GameConfigSchema {
     private String quote(String value) {
         return value.replace("'", "''");
     }
+    @Change("009-default-game-profile")
+    void createDefaultProfile(DDL ddl) {
+        var table = ddl.createTableIfNotExists("game_config_default_profile");
+        table.addColumn("id").varchar(30).notNull().primaryKey();
+        table.addColumn("profile_id").varchar(100).notNull();
+    }
 }

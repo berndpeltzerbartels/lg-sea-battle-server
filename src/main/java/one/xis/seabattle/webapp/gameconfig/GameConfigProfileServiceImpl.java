@@ -6,13 +6,29 @@ import one.xis.context.Service;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/** Profile I/O is only used by administration, never by the calculation loop or its scheduler. */
+/** Profile I/O runs on administration actions and round changes. */
 @Service
 class GameConfigProfileServiceImpl implements GameConfigProfileService {
     private static final Gson JSON = new Gson();
+    private static final String DEFAULT_SLOT = "default";
     private final GameConfigProfileRepository repository;
+    private final GameConfigDefaultProfileRepository defaults;
 
-    GameConfigProfileServiceImpl(GameConfigProfileRepository repository) { this.repository = repository; }
+    GameConfigProfileServiceImpl(GameConfigProfileRepository repository, GameConfigDefaultProfileRepository defaults) {
+        this.repository = repository;
+        this.defaults = defaults;
+    }
+
+    @Override public Optional<GameConfigProfile> findDefault() {
+        return defaults.findById(DEFAULT_SLOT).flatMap(row -> findById(row.getProfileId()));
+    }
+
+    @Override public synchronized GameConfigProfile setDefault(String id) {
+        var profile = findById(id).orElseThrow(() -> new one.xis.validation.ValidationFailedException(
+                "/profileLoad/profileId", "gameConfig.profileMissing"));
+        defaults.save(new GameConfigDefaultProfileEntity(DEFAULT_SLOT, profile.id()));
+        return profile;
+    }
 
     @Override public List<GameConfigProfile.Summary> findAll() {
         return repository.findAll().stream().map(p -> new GameConfigProfile.Summary(p.getId(),p.getName()))

@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class GameConfigParameterPageTest {
     private final GameConfigProfileDownloads downloads=new GameConfigProfileDownloads();
     private final TestAdministration game=new TestAdministration();
-    private final GameConfigProfileService profiles=new GameConfigProfileServiceImpl(new GameConfigProfileServiceTest.MemoryRepository());
+    private final GameConfigProfileService profiles=new GameConfigProfileServiceImpl(new GameConfigProfileServiceTest.MemoryRepository(), new GameConfigProfileServiceTest.MemoryDefaults());
     private static class TestAdministration implements one.xis.seabattle.webapp.admin.GameAdministration {
         String selected="dense-land",mode="ENDLESS";int restarts;
         public java.util.List<SetupOption> setups(){return java.util.List.of(new SetupOption("dense-land","Inselgruppe"),new SetupOption("two-ship-duel","Zwei Schiffe"));}

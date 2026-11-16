@@ -1,6 +1,9 @@
 package one.xis.seabattle.game;
 
+import one.xis.context.Inject;
 import one.xis.context.Service;
+import one.xis.seabattle.webapp.gameconfig.GameConfigProfile;
+import one.xis.seabattle.webapp.gameconfig.GameConfigProfileService;
 import one.xis.seabattle.webapp.gameconfig.GameConfigService;
 import one.xis.seabattle.webapp.gameconfig.GameRuntimeConfig;
 import java.util.function.Supplier;
@@ -45,6 +48,25 @@ public class GameStateService {
     private GameMode mode = GameMode.ENDLESS;
     @one.xis.context.Inject
     private SeaBattlePlayerRegistry playerRegistry = new SeaBattlePlayerRegistry();
+
+    @Inject
+    private GameConfigProfileService profiles;
+
+    synchronized boolean restartAfterFinishedBurnDown() {
+        if (mode != GameMode.BURN_DOWN || !"finished".equals(session.snapshot().state())) return false;
+        var profile = profiles == null ? java.util.Optional.<GameConfigProfile>empty()
+                : profiles.findDefault();
+        if (profile.isPresent()) {
+            var settings = profile.get();
+            GameMode nextMode = GameMode.valueOf(settings.mode());
+            configuration.applyProfile(settings);
+            configuration.refresh();
+            startRound(settings.setupId(), nextMode);
+        } else {
+            startRound(scenarioSetupActive ? "default" : setupId, GameMode.ENDLESS);
+        }
+        return true;
+    }
 
     synchronized void usePlayerRegistry(SeaBattlePlayerRegistry registry) { this.playerRegistry = registry; }
     public synchronized GameMode gameMode() { return mode; }

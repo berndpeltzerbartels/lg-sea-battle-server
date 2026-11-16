@@ -22,5 +22,16 @@ public interface GameConfigService {
         parameters.forEach(this::save);
     }
 
+    @one.xis.sql.Transactional
+    default void applyProfile(GameConfigProfile profile) {
+        if (profile.values().isEmpty()) return;
+        findAll().stream().filter(parameter -> profile.values().containsKey(parameter.id()))
+                .map(parameter -> new GameConfigParameter(parameter.id(), parameter.group(), parameter.type(),
+                        parameter.name(), parameter.title(), parameter.description(), profile.values().get(parameter.id())))
+                .forEach(this::save);
+    }
+
+    default void refresh() { }
+
     boolean deleteById(String id);
 }

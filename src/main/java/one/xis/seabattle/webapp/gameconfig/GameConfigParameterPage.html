@@ -73,8 +73,10 @@
                     </xis:foreach>
                 </select>
                 <div class="error" xis:message-for="profileId"></div>
+                <button type="submit" xis:action="setDefaultProfile">Als Standard festlegen</button>
                 <button id="new-profile" type="submit" xis:action="newProfile" formnovalidate>Neues Profil</button>
             </div>
+            <p class="hint">Standardprofil: <strong>${defaultProfileName}</strong>. Es startet bei der ersten Anmeldung nach einer beendeten Burn-down-Runde.</p>
         </fieldset>
     </form>
     <form id="settings-form" xis:binding="settings">

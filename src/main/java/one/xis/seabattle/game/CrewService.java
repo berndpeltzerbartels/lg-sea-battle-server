@@ -20,7 +20,8 @@ public class CrewService {
 
     public synchronized String startOwnShip(Account account, String vehicle) {
         // Capture before departure: an active player changing vehicles is continuing the same game.
-        boolean soloStart = players.players().isEmpty();
+        boolean restarted = game.restartAfterFinishedBurnDown();
+        boolean soloStart = restarted || players.players().isEmpty();
         if (game.gameMode() == GameMode.BURN_DOWN) {
             String player = "player-" + account.alias() + "-" + UUID.randomUUID().toString().substring(0, 12);
             var previousPlayers = players.players().stream().map(SeaBattlePlayerRegistry.RegisteredPlayer::playerId)

@@ -32,9 +32,10 @@ class GameConfigServiceImpl implements GameConfigService {
         }
     }
 
-    // The XIS scheduler is the sole writer. The first invocation runs after context initialization.
+    @Override
+    // The first scheduled invocation runs after context initialization.
     @Scheduled(fixedDelay = 30, timeUnit = TimeUnit.SECONDS)
-    public void refresh() {
+    public synchronized void refresh() {
         try {
             GameRuntimeConfig loaded = GameRuntimeConfig.fromParameters(findAll());
             if (!loaded.equals(current)) current = loaded;

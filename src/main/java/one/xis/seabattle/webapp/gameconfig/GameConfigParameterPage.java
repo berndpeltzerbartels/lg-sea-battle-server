@@ -34,6 +34,11 @@ class GameConfigParameterPage {
         return profiles.findAll();
     }
 
+    @ModelData("defaultProfileName")
+    String defaultProfileName() {
+        return profiles.findDefault().map(GameConfigProfile::name).orElse("Keins");
+    }
+
     @ModelData("setups")
     List<GameAdministration.SetupOption> setups() {
         return game.setups();
@@ -78,6 +83,12 @@ class GameConfigParameterPage {
     PageUrlResponse loadProfile(@FormData("profileLoad") ProfileLoadForm form) {
         profile(form.profileId());
         return edit(form.profileId()).clientState(DRAFT, null);
+    }
+
+    @Action("setDefaultProfile")
+    void setDefaultProfile(@FormData("profileLoad") ProfileLoadForm form, ToastMessages messages) {
+        var profile = profiles.setDefault(form.profileId());
+        messages.show("Standardprofil: " + profile.name(), ToastLevel.SUCCESS);
     }
 
     @Action("newProfile")
