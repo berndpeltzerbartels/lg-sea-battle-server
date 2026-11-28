@@ -9,6 +9,7 @@ import java.util.List;
 @Page("/crew-inbox.html")
 @RefreshOnUpdateEvents(CrewRecruitmentService.UPDATE_EVENT)
 public class SeaBattleCrewInboxPage {
+    private static final System.Logger LOG = System.getLogger(SeaBattleCrewInboxPage.class.getName());
     private final AccountService accounts;
     private final CrewRecruitmentService recruitment;
 
@@ -39,7 +40,11 @@ public class SeaBattleCrewInboxPage {
         var account = accounts.findAccountById(id).orElseThrow(() -> new IllegalArgumentException("Bitte anmelden."));
         try { recruitment.decide(account, requestId, accept); }
         catch (IllegalArgumentException exception) {
-            throw new ValidationFailedException("/decision/requestId", "seaBattle.crewDecisionUnavailable");
+            LOG.log(System.Logger.Level.WARNING, "Anheuerentscheidung fehlgeschlagen: request="
+                    + requestId + ", accept=" + accept + ", reason=" + exception.getMessage());
+            throw new ValidationFailedException("/decision/requestId", "seaBattle.crewDecisionUnavailable")
+                    .addFieldMessage("/decision/requestId", "seaBattle.crewDecisionUnavailable",
+                            java.util.Map.of("reason", exception.getMessage()));
         }
     }
     public record DecisionForm(String requestId) {}

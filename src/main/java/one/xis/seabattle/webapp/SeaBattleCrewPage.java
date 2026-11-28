@@ -53,9 +53,9 @@ public class SeaBattleCrewPage {
         var history = requests(id);
         if (history.isEmpty()) return "";
         return switch (history.get(history.size() - 1).status()) {
-            case "Abgelehnt" -> "Deine Anfrage wurde abgelehnt. Bei dieser Besatzung kannst du nach 15 Minuten erneut anfragen, bei anderen Schiffen sofort.";
+            case "Abgelehnt" -> "Deine Anfrage wurde abgelehnt. Bei dieser Besatzung kannst du nach fünf Minuten erneut anfragen, bei anderen Schiffen sofort.";
             case "Angenommen" -> "Deine Anfrage wurde angenommen. Du gehst jetzt an Bord.";
-            case "Abgelaufen" -> "Deine Anfrage ist abgelaufen. Bei derselben Besatzung kannst du zwei Minuten nach Ablauf erneut anfragen, bei anderen Schiffen sofort.";
+            case "Abgelaufen" -> "Deine Anfrage ist abgelaufen. Du kannst sofort erneut anfragen.";
             default -> "";
         };
     }

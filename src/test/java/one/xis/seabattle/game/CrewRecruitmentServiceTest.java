@@ -56,7 +56,7 @@ class CrewRecruitmentServiceTest {
     }
 
     @Test
-    void unansweredRequestIsDeclinedAndBlockedForOneMinuteFromDeadline() {
+    void unansweredRequestExpiresWithoutRetryDelay() {
         String ship = captain("CAP", "light", "torpedo-boat");
         var recipient = new Account("CAP", "Captain", "CAP", "light", null);
         service.request(applicant, ship);
@@ -68,12 +68,10 @@ class CrewRecruitmentServiceTest {
         clock.now++;
         service.publishChanges();
         assertEquals(eventCount + 1, events.size());
-        assertEquals("Abgelehnt", service.requests(applicant).get(0).status());
+        assertEquals("Abgelaufen", service.requests(applicant).get(0).status());
         assertTrue(service.inbox(recipient).isEmpty());
         assertThrows(IllegalArgumentException.class, () -> service.decide(recipient, id, true));
-        clock.now += 59_999;
-        assertThrows(IllegalArgumentException.class, () -> service.request(applicant, ship));
-        clock.now++;
+        assertTrue(service.ships(applicant).get(0).available());
         assertDoesNotThrow(() -> service.request(applicant, ship));
     }
 
@@ -295,4 +293,48 @@ class CrewRecruitmentServiceTest {
         assertTrue(members.stream().anyMatch(m -> m.name().equals("Third") && m.station().equals("bridge")));
         assertEquals("light", savedAccounts.get("third").team());
     }
+    @Test
+    void soloCaptainAcceptsFromCannonAndApplicantWithoutTeamBoardsBridge() {
+        String ship = captain("CAP", "light", "torpedo-boat");
+        var recipient = new Account("CAP", "Captain", "CAP", "light", null);
+        var before = crew.view("player-CAP-test");
+        crew.switchStation(new CrewService.Command("player-CAP-test", ship,
+                before.revision(), "cannon", null, null, null));
+        var candidate = new Account("new", "New", "NEW", null, null);
+        service.request(candidate, ship);
+        var request = service.inbox(recipient).get(0);
+        service.decide(recipient, request.id(), true);
+        assertEquals("cannon", crew.view("player-CAP-test").station());
+        assertTrue(crew.view("player-CAP-test").members().stream()
+                .anyMatch(m -> "New".equals(m.name()) && "bridge".equals(m.station())));
+        assertEquals("Angenommen", service.requests(candidate).get(0).status());
+    }
+
+    @Test
+    void stationChangeWhileRequestIsOpenDoesNotInvalidateIt() {
+        String ship = captain("CAP", "light", "torpedo-boat");
+        var recipient = new Account("CAP", "Captain", "CAP", "light", null);
+        service.request(applicant, ship);
+        String id = service.inbox(recipient).get(0).id();
+        for (String station : java.util.List.of("flak", "lookout", "cannon")) {
+            var view = crew.view("player-CAP-test");
+            crew.switchStation(new CrewService.Command("player-CAP-test", ship,
+                    view.revision(), station, null, null, null));
+            assertEquals(id, service.inbox(recipient).get(0).id());
+        }
+        service.decide(recipient, id, true);
+        assertTrue(crew.hasAccount(applicant.id()));
+    }
+
+    @Test
+    void acceptedApplicantWhoLeavesCanReapplyImmediately() {
+        String ship = captain("CAP", "light", "torpedo-boat");
+        var recipient = new Account("CAP", "Captain", "CAP", "light", null);
+        service.request(applicant, ship);
+        service.decide(recipient, service.inbox(recipient).get(0).id(), true);
+        crew.departForSelection(applicant.id());
+        assertEquals("Abgelaufen", service.requests(applicant).get(0).status());
+        assertDoesNotThrow(() -> service.request(applicant, ship));
+    }
+
 }

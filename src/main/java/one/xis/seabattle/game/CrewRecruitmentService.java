@@ -10,6 +10,7 @@ import java.util.*;
 /** Waiting applicants are deliberately not registered as active ship controllers. */
 @Service
 public class CrewRecruitmentService {
+    private static final System.Logger LOG = System.getLogger(CrewRecruitmentService.class.getName());
     public static final String UPDATE_EVENT = "crew-recruitment-updated";
     private final GameStateService game;
     private final SeaBattlePlayerRegistry players;
@@ -113,6 +114,7 @@ public class CrewRecruitmentService {
         }
         requests.put(key(request.accountId(), request.crewId()), request.withStatus(decision,
                 accept ? nowMillis() + 120_000 : request.expiresAt()));
+        LOG.log(System.Logger.Level.INFO, "Anheueranfrage " + request.id() + ": " + decision);
         if (!accept) retryAfter.put(new RetryKey(request.accountId(), request.crewId()), nowMillis() + 300_000);
     }
 
@@ -127,17 +129,13 @@ public class CrewRecruitmentService {
         }
         requests.replaceAll((key, request) -> {
             if (request.status().equals("Angenommen") && !crew.hasAccount(request.accountId())) {
-                retryAfter.put(new RetryKey(request.accountId(), request.crewId()), nowMillis() + 120_000);
                 return request.withStatus("Abgelaufen", request.expiresAt());
             }
             String contact = crew.contact(request.crewId());
             boolean unavailable = !crew.exists(request.crewId()) || !players.isRegisteredPlayer(contact);
             if (request.pending() && (nowMillis() >= request.expiresAt() || unavailable)) {
-                long expiredAt = Math.min(nowMillis(), request.expiresAt());
-                boolean timedOut = !unavailable && nowMillis() >= request.expiresAt();
-                retryAfter.put(new RetryKey(request.accountId(), request.crewId()),
-                        expiredAt + (timedOut ? 60_000 : 120_000));
-                return request.withStatus(timedOut ? "Abgelehnt" : "Abgelaufen", request.expiresAt());
+                // Expiry or a lost contact is not an explicit rejection.
+                return request.withStatus("Abgelaufen", request.expiresAt());
             }
             if (request.pending()) {
                 var currentShip = snapshot.ships().stream().filter(ship -> contact.equals(ship.controlledBy())
