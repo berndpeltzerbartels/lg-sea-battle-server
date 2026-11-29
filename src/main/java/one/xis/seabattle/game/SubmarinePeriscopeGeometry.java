@@ -2,8 +2,9 @@ package one.xis.seabattle.game;
 
 /** Dimensions shared with the visible cylinders in the client submarine model. */
 final class SubmarinePeriscopeGeometry {
-    static final double SIZE_SCALE = 1.3; // Match the local client mast trial.
-    static final double RADIUS = .019 * SIZE_SCALE;
+    static final double SIZE_SCALE = 1.3; // Height and extension are unchanged.
+    static final double DIAMETER_SCALE = SIZE_SCALE * 1.1;
+    static final double RADIUS = .019 * DIAMETER_SCALE;
     static final double BASE = .66 + .64 * .9 - .012;
     static final double TOP = BASE + .986 * .9 * SIZE_SCALE;
     static final double EXTRA_LIFT = (BASE + .986 * .9 - 1.86) * .2 * SIZE_SCALE;

@@ -12,11 +12,11 @@ class SubmarinePeriscopeGeometryTest {
                 new NavigationService(), new WorldMap(1, List.of()));
         return ship;
     }
-    @Test void trialMakesTheWholeMastAndItsExtensionThirtyPercentLarger() {
+    @Test void heightAndExtensionStayAtTheirPreviousSizeWhileDiameterGrowsTenPercent() {
         double oldHeight = .986 * .9 + (SubmarinePeriscopeGeometry.BASE + .986 * .9 - 1.86) * .2;
         double newHeight = SubmarinePeriscopeGeometry.topAboveRoot(-5.58) / 3 - SubmarinePeriscopeGeometry.BASE;
         assertEquals(oldHeight * 1.3, newHeight, 1e-10);
-        assertEquals(.019 * 1.3, SubmarinePeriscopeGeometry.RADIUS, 1e-10);
+        assertEquals(.019 * 1.3 * 1.1, SubmarinePeriscopeGeometry.RADIUS, 1e-10);
         assertEquals(0, SubmarinePeriscopeGeometry.lift(-.78), 1e-10);
         assertEquals(0, SubmarinePeriscopeGeometry.lift(-19.26), 1e-10);
     }
@@ -30,6 +30,8 @@ class SubmarinePeriscopeGeometryTest {
         assertTrue(Double.isFinite(SubmarinePeriscopeGeometry.hitParameter(ship, -10, y, z + .065, 10, y, z + .065)),
                 "New outer rim is genuinely hittable rather than just drawn thicker");
         assertFalse(Double.isFinite(SubmarinePeriscopeGeometry.hitParameter(ship, -10, y, z + SubmarinePeriscopeGeometry.RADIUS * 3 + .001, 10, y, z + SubmarinePeriscopeGeometry.RADIUS * 3 + .001)));
+        assertTrue(Double.isFinite(SubmarinePeriscopeGeometry.hitParameter(ship, -10, y, z + .078, 10, y, z + .078)),
+                "The added ten-percent rim matches the visible wider mast");
         double above = -5.58 + SubmarinePeriscopeGeometry.topAboveRoot(-5.58) + .001;
         assertFalse(Double.isFinite(SubmarinePeriscopeGeometry.hitParameter(ship, -10, above, z, 10, above, z)));
     }
@@ -37,6 +39,6 @@ class SubmarinePeriscopeGeometryTest {
         Vehicle ship = submarine(Math.PI / 2);
         double x = .022 * 3;
         assertTrue(Double.isFinite(SubmarinePeriscopeGeometry.hitParameter(ship, x, 2, 0, x, -4, 0)));
-        assertFalse(Double.isFinite(SubmarinePeriscopeGeometry.hitParameter(ship, x, 2, .08, x, -4, .08)));
+        assertFalse(Double.isFinite(SubmarinePeriscopeGeometry.hitParameter(ship, x, 2, SubmarinePeriscopeGeometry.RADIUS * 3 + .001, x, -4, SubmarinePeriscopeGeometry.RADIUS * 3 + .001)));
     }
 }
