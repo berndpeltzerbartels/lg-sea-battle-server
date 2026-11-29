@@ -14,6 +14,11 @@ public final class Submarine extends SurfaceVehicle {
   }
 
   @Override
+  protected double maxReverseSpeed() {
+    return 4;
+  }
+
+  @Override
   protected int maxRudderDegrees() {
     return 45;
   }

@@ -35,7 +35,8 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
   final Vehicle convertedTo(String type) {
     if (vehicleType().equals(type) || type == null) return this;
     Vehicle next = create(type, id, teamId, position, heading, controlledBy);
-    next.speed = next.isScoutPlane() ? Math.max(speed, ScoutPlane.CRUISE_SPEED) : speed;
+    next.speed = next.isScoutPlane() ? Math.max(speed, ScoutPlane.CRUISE_SPEED)
+        : MathSupport.clamp(speed, -next.maxReverseSpeed(), next.maxSpeed());
     next.engineOrder = next.isScoutPlane() ? 7 : engineOrder;
     next.rudderDegrees =
         MathSupport.clamp(rudderDegrees, -next.maxRudderDegrees(), next.maxRudderDegrees());
@@ -216,6 +217,14 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
 
   protected abstract int maxRudderDegrees();
 
+  protected double maxSpeed() {
+    return 48;
+  }
+
+  protected double maxReverseSpeed() {
+    return maxSpeed();
+  }
+
   final void applyCommand(int engine, int rudder) {
     if (!"active".equals(state)) return;
     engineOrder = MathSupport.clamp(engine, 0, 8);
@@ -253,7 +262,7 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
     position = requested;
     readVerticalMotion(update);
     heading = MathSupport.normalizeAngle(update.heading());
-    speed = MathSupport.clamp(update.speed(), -48, 48);
+    speed = MathSupport.clamp(update.speed(), -maxReverseSpeed(), maxSpeed());
     turnVelocity = MathSupport.clamp(update.turnVelocity(), -1.2, 1.2);
     applyCommand(update.engineOrder(), update.rudderDegrees());
     if (finite(update.flakYaw()) && finite(update.flakPitch()))

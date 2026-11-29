@@ -60,7 +60,7 @@ public abstract sealed class SurfaceVehicle extends Vehicle permits TorpedoBoat,
     updateDepth(seconds);
     Vector2 previous = position;
     double previousSpeed = speed;
-    double target = EngineOrders.speedFor(engineOrder);
+    double target = MathSupport.clamp(EngineOrders.speedFor(engineOrder), -maxReverseSpeed(), maxSpeed());
     if (isFullySubmerged()) target = MathSupport.clamp(target, -6, 6);
     speed +=
         (target - speed) * Math.min(1, seconds * (Math.abs(target) > Math.abs(speed) ? .45 : .42));
