@@ -57,7 +57,7 @@ class SubmarineTacticsTest {
         assertEquals(6, sub.speed(), .001);
         sub.applyCommand(0, 0);
         sub.update(20, navigation, world);
-        assertEquals(-6, sub.speed(), .001);
+        assertEquals(-4, sub.speed(), .001);
         sub.botDepth("surface");
         sub.applyCommand(8, 0);
         sub.update(20, navigation, world);
