@@ -8,12 +8,13 @@ import dev.meak.http.RestControllerService;
 public final class IsolatedAdminPageContext {
     private final AppContext context;
     private final UserContextFaker user;
+    private final UserAccount account;
 
     public IsolatedAdminPageContext(Object service, Class<?> page, Class<?> validator, UserAccount account, Object... dependencies) {
         var builder = isolatedBuilder();
         user = new UserContextFaker();
-        user.setUserAccount(account);
-        context = builder.withMEAK().withSingleton(user).withSingleton(service).withSingletons(dependencies)
+        this.account = account;
+        context = builder.withMeak().withSingleton(user).withSingleton(service).withSingletons(dependencies)
                 .withSingletonClass(page).withSingletonClass(validator)
                 .withSingletonClass(dev.meak.seabattle.webapp.validation.RangeValidator.class)
                 .withSingletonClass(TestUserAccountService.class)
@@ -21,7 +22,7 @@ public final class IsolatedAdminPageContext {
     }
 
     public static RestControllerService httpControllers(Object... singletons) {
-        return isolatedBuilder().withMEAK().withSingletons(singletons)
+        return isolatedBuilder().withMeak().withSingletons(singletons)
                 .withSingletonClass(TestUserAccountService.class)
                 .withSingletonClass(TestLocalCredentialService.class).build()
                 .getSingleton(RestControllerService.class);
@@ -40,7 +41,7 @@ public final class IsolatedAdminPageContext {
     }
 
     public TestClient openPage(String uri) {
-        var environment = new IntegrationTestEnvironment(new BackendBridge(context.getSingleton(RestControllerService.class)));
+        var environment = new IntegrationTestEnvironment(new BackendBridge(context.getSingleton(RestControllerService.class), user, account));
         environment.getIntegrationTestScript().reset();
         var client = new TestClient(context, environment);
         client.openPage(uri);

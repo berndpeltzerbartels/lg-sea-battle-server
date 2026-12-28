@@ -10,8 +10,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GameConfigSchemaTest {
     @Test void configurationChangesFollowTheExistingApplicationSchema() {
-        assertEquals(dev.meak.seabattle.game.SeaBattleSchema.class,
-                GameConfigSchema.class.getAnnotation(dev.meak.ddl.ChangeSet.class).previous());
+        assertArrayEquals(new String[]{"sea-battle-schema"},
+                GameConfigSchema.class.getAnnotation(dev.meak.ddl.ChangeSet.class).dependsOn());
     }
 
     private SimpleDataSource database() {

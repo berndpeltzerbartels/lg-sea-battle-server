@@ -15,13 +15,13 @@ public final class IsolatedControllerSetupContext {
                 return result;
             }
         };
-        var configured = builder.withMEAK().withSingletonClass(TestUserAccountService.class)
+        var configured = builder.withMeak().withSingletonClass(TestUserAccountService.class)
                 .withSingletonClass(TestLocalCredentialService.class);
         for (Class<?> component : components) configured.withSingletonClass(component);
         var context = configured.build();
         var responses = new java.util.LinkedHashMap<String, Object>();
         var http = context.getSingleton(RestControllerService.class);
-        var environment = new IntegrationTestEnvironment(new BackendBridge(http) {
+        var environment = new IntegrationTestEnvironment(new BackendBridge(http, new IntegrationTestContext.UserContextFaker(), null) {
             @Override public JavascriptResponse invokeBackend(String method, String uri, java.util.Map<String,String> headers, String body) {
                 var response = super.invokeBackend(method, uri, headers, body);
                 responses.put(method + " " + uri + (body == null ? "" : " " + body), response);
