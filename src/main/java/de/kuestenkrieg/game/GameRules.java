@@ -79,6 +79,8 @@ final class GameRules {
   static final double FLAK_FIRE_COOLDOWN_SECONDS = 0.059;
   static final double CANNON_FIRE_COOLDOWN_SECONDS = 1.0;
   static final double FLAK_HIT_VISIBILITY_SECONDS = 2.4;
+  /** How long a fired shot stays in the snapshot's {@code weaponShots}: ten updates. */
+  static final double WEAPON_SHOT_EVENT_SECONDS = 1.0;
   static final double AIRBORNE_TORPEDO_SWEEP_STEP = 1.0;
   static final double FLAK_SWEEP_STEP = 1.5;
   static final double CANNON_SWEEP_STEP = 0.45;

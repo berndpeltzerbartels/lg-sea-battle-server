@@ -87,9 +87,9 @@ class DestroyerGunfirePerformanceTest {
             GameSnapshot snapshot = session.snapshot();
             int projectiles = snapshot.flakProjectiles().size();
             projectileSum += projectiles;
-            // Size of the state every client receives (Gson as an estimate of the JSON response).
+            // Size of the state every browser receives, ten times a second (Gson as an estimate).
             if (tick % 20 == 0) {
-                snapshotBytes += gson.toJson(snapshot).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                snapshotBytes += gson.toJson(snapshot.withoutFlightTracks()).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
                 snapshotSamples++;
             }
             projectileMax = Math.max(projectileMax, projectiles);

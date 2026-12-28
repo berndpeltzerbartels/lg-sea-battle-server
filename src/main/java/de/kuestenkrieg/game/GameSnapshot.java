@@ -30,4 +30,16 @@ public record GameSnapshot(
         GameMode mode,
         String winningTeam
 ) {
+    /**
+     * The state as browsers receive it: without the positions of every projectile in flight.
+     * Each shot reaches the browsers once in {@code weaponShots} (origin, velocity, firing time);
+     * they fly it on the same ballistic curve and end it on its impact or hit. Sending every
+     * flight position ten times a second grew with each shell's whole flight time.
+     */
+    public GameSnapshot withoutFlightTracks() {
+        return new GameSnapshot(type, sessionId, state, t, ships, torpedoes, torpedoImpacts, bombs, bombImpacts,
+                List.of(), weaponShots, flakHits, flakImpacts, ramHits, destroyedShipsByTeam, killsByPlayer,
+                instanceId, depthCharges, depthChargeControls, periscopeWarnings, aircraftWarnings,
+                submarineDetections, wrecks, mode, winningTeam);
+    }
 }

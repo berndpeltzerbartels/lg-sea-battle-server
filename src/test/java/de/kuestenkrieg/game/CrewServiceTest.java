@@ -256,7 +256,7 @@ class CrewServiceTest {
             var cmd = command(gunner, station);
             var shot = new FlakFireRequest(captain, "dark", "forged", ship.x(), 10, ship.z(), 0, 20, 100, 0, 0.2);
             var state = crew.fire(new CrewService.Command(gunner, cmd.shipId(), cmd.revision(), station, null, shot, null), station);
-            var projectile = state.flakProjectiles().stream().filter(p -> p.id().startsWith(station + "-")).findFirst().orElseThrow();
+            var projectile = state.weaponShots().stream().filter(p -> p.id().startsWith(station + "-")).findFirst().orElseThrow();
             assertEquals(gunner, projectile.shooterPlayerId());
             assertEquals(v.shipId(), projectile.shipId());
         }

@@ -402,7 +402,8 @@ public class GameStateService {
     }
 
     private SessionView captureSessionView() {
-        return new SessionView(session.snapshot(), session.worldMap());
+        // Everything published or returned to browsers leaves out the flight positions.
+        return new SessionView(session.snapshot().withoutFlightTracks(), session.worldMap());
     }
 
     public GameSnapshot restorePlayer(String player, String team, String vehicle, VehicleSnapshot previous, int score) {
@@ -426,7 +427,7 @@ public class GameStateService {
     }
 
     private PublishedGameModel publishCurrentModel() {
-        return buildPublishedModel(session.snapshot());
+        return buildPublishedModel(session.snapshot().withoutFlightTracks());
     }
 
     /*

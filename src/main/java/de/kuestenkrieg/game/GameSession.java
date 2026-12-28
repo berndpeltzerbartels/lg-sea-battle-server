@@ -273,7 +273,8 @@ public final class GameSession {
     }
 
     public synchronized GameSnapshot snapshot() {
-        weaponShots.removeIf(shot -> nowSeconds - shot.firedAt() > 2);
+        // Every update repeats the recent shots, so a browser missing one update still gets them.
+        weaponShots.removeIf(shot -> nowSeconds - shot.firedAt() > WEAPON_SHOT_EVENT_SECONDS);
         return new GameSnapshot(
                 "state",
                 id,
