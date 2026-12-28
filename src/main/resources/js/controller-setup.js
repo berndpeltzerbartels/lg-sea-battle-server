@@ -1,4 +1,4 @@
-// XIS page/frontlet insertion does not execute template script tags.
+// MEAK page/frontlet insertion does not execute template script tags.
 // Load the browser-only Gamepad setup lazily through the supported extension registry.
 (function () {
     if (typeof window === 'undefined' || typeof MutationObserver === 'undefined') return;

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html xmlns:m="https://meak.dev/xsd" lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Küstenkrieg - Anheuern</title>
+    <style>
+        :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #092433; color: #f7fbff; }
+        * { box-sizing: border-box; }
+        main { max-width: 900px; margin: 40px auto; padding: 20px; }
+        h1 { font-size: 28px; } h2 { font-size: 20px; margin-top: 32px; }
+        table { width: 100%; border-collapse: collapse; } th, td { padding: 12px 8px; text-align: left; border-bottom: 1px solid #42606b; overflow-wrap: anywhere; }
+        form { display: grid; gap: 12px; margin-top: 24px; }
+        button, select { min-height: 44px; padding: 10px; font: inherit; max-width: 100%; }
+        a { color: #a8eeed; } .message { color: #ffb39f; }
+        .decision { border-left: 3px solid #9edac6; padding: 12px 16px; background: #18353c; }
+        .request-Abgelehnt, .request-Abgelaufen { color: #ffb39f; }
+        .request-Angenommen { color: #bce2cb; }
+    </style>
+</head>
+<body><main>
+    <a m:page="/start.html">Zur Anmeldung<m:parameter name="mode" value="crew"/></a>
+    <h1>Anheuern</h1>
+    <a id="boarding" href="app?vehicle=torpedo-boat" m:if="ready">An Bord</a>
+    <p class="decision" role="status" m:if="!empty(decisionNotice)">${decisionNotice}</p>
+    <p m:if="empty(ships)">Keine bemannten Torpedoboote verf&uuml;gbar.</p>
+    <table m:if="!empty(ships)">
+        <thead><tr><th>Schiff</th><th>Flotte</th><th>Besatzung</th><th>Status</th></tr></thead>
+        <tbody>
+            <tr m:repeat="ship:ships"><td>${ship.id}</td><td>${ship.team}</td><td>${ship.crew}</td><td>${ship.status}</td></tr>
+        </tbody>
+    </table>
+    <form m:binding="crew" m:if="!empty(availableShips)">
+        <m:global-messages/>
+        <label for="shipId">Schiff</label>
+        <select id="shipId" m:binding="shipId">
+            <option value="">Schiff ausw&auml;hlen</option>
+            <option m:repeat="ship:availableShips" value="${ship.id}">${ship.id} - ${ship.team} - ${ship.crew}</option>
+        </select>
+        <div class="message" m:message-for="shipId"></div>
+        <button type="submit" m:action="request">Anfragen</button>
+    </form>
+    <h2 m:if="!empty(requests)">Meine Anfragen</h2>
+    <ul><li m:repeat="request:requests" class="request-${request.status}">${request.shipId}: ${request.status}</li></ul>
+</main>
+</body>
+</html>

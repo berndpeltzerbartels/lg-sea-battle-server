@@ -8,16 +8,16 @@ uebernehmen, der Server reserviert ihn exklusiv. Ein freigegebener Platz ist
 fuer alle frei. Ohne Steuermann bleibt die letzte Fahrtanweisung bestehen.
 Aufnahmeentscheidungen bleiben davon getrennt.
 
-Umgesetzt ist zunaechst der XIS-Anmeldeweg mit Anheuern-Auswahl und einer
-XIS-Seite /crew.html. Antragsteller erhalten noch kein eigenes Schiff.
+Umgesetzt ist zunaechst der MEAK-Anmeldeweg mit Anheuern-Auswahl und einer
+MEAK-Seite /crew.html. Antragsteller erhalten noch kein eigenes Schiff.
 Wartezeiten pro Account/Besatzung und eine offene Anfrage pro
 Account werden serverseitig verwaltet. Anfragen laufen nach zwei Minuten
 oder bei Wegfall des Ansprechpartners ab. Die Seite aktualisiert sich ueber
-RefreshOnUpdateEvents und RefreshEventPublisher (XIS SSE); ein XIS-Scheduler
+RefreshOnUpdateEvents und RefreshEventPublisher (MEAK SSE); ein MEAK-Scheduler
 prueft einmal pro Sekunde die relevanten Listen und sendet nur bei Aenderungen.
 Positionen und Fahrbewegungen loesen kein Neuladen der Liste aus.
 
-Annahme/Ablehnung erfolgt in einer kompakten XIS-SSE-Anzeige im Spiel,
+Annahme/Ablehnung erfolgt in einer kompakten MEAK-SSE-Anzeige im Spiel,
 ohne Modal und ohne Fokuswechsel beim Erscheinen oder beim Mausklick.
 Abgelehnte Anfragen bleiben sichtbar; andere Schiffe werden wieder freigegeben,
 bei derselben Besatzung darf nach 15 Minuten erneut angefragt werden.
@@ -30,7 +30,7 @@ Bedienplatz. Nicht innerhalb von zwei Minuten verbundene Bewerber werden
 wieder entfernt. Entscheidungen werden
 serverseitig gegen Empfaenger, Status und Kapazitaet geprueft.
 
-Der Einstieg erfolgt automatisch nach XIS-SSE-Bestaetigung. Alle Torpedoboot-
+Der Einstieg erfolgt automatisch nach MEAK-SSE-Bestaetigung. Alle Torpedoboot-
 Spieler, auch Solospieler, verwenden /game/crew/station, /motion, /aim und die
 getrennten Feuer-Endpunkte. Bruecke (einschliesslich Torpedozielansicht), Flak
 und Kanone sind die drei exklusiven Positionen. Nur die Bruecke darf lenken,

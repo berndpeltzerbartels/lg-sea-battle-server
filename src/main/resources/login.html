@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:xis="https://xis.one/xsd" lang="de">
+<html xmlns:m="https://meak.dev/xsd" lang="de">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,16 +19,16 @@
 <main>
     <h1>Admin-Anmeldung</h1>
     <p>Zum Bearbeiten der Spielparameter ist ein Admin-Zugang erforderlich.</p>
-    <form id="admin-login" xis:binding="login">
-        <xis:global-messages/>
+    <form id="admin-login" m:binding="login">
+        <m:global-messages/>
         <label for="username">Benutzername</label>
-        <input id="username" xis:binding="username" autocomplete="username" xis:error-class="error" required>
-        <div xis:message-for="username"></div>
+        <input id="username" m:binding="username" autocomplete="username" m:error-class="error" required>
+        <div m:message-for="username"></div>
         <label for="password">Passwort</label>
-        <input id="password" type="password" xis:binding="password" autocomplete="current-password" xis:error-class="error" required>
-        <div xis:message-for="password"></div>
-        <input type="hidden" xis:binding="state">
-        <button type="submit" xis:action="login">Anmelden</button>
+        <input id="password" type="password" m:binding="password" autocomplete="current-password" m:error-class="error" required>
+        <div m:message-for="password"></div>
+        <input type="hidden" m:binding="state">
+        <button type="submit" m:action="login">Anmelden</button>
     </form>
     <p><a href="/start.html">Zum Spiel</a></p>
 </main>

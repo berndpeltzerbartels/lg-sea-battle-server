@@ -87,7 +87,7 @@ Eine Bewegungsimplementierung wird einmal je Spielsitzung erzeugt und einmal je 
 
 Die Standardimplementierung verwendet weiter dieselben Wahrnehmungs-, Waffen- und Navigationsregeln. Ihre Einbindung kopiert weder Welt noch Flotten; die zusätzliche Kontextinstanz pro Runde enthält nur Referenzen. Fahrzeug-Snapshots entstehen ausschließlich für die Ausgabe; auch eigene Algorithmen rechnen direkt mit `Vehicle`.
 
-Ein minimales, absichtlich dummes Beispiel liegt in `src/main/java/one/xis/seabattle/game/StraightAheadCalculation.java`. Es fährt alle Bots geradeaus mit voller Kraft:
+Ein minimales, absichtlich dummes Beispiel liegt in `src/main/java/dev/meak/seabattle/game/StraightAheadCalculation.java`. Es fährt alle Bots geradeaus mit voller Kraft:
 
 ```java
 public final class StraightAheadCalculation implements BotCalculation {
@@ -105,7 +105,7 @@ Eigene Klassen können auch in einem anderen Package stehen. Für den Aufruf üb
 
 ```sh
 ./gradlew runBotScenario \
-  -Palgorithm=one.xis.seabattle.game.StraightAheadCalculation \
+  -Palgorithm=dev.meak.seabattle.game.StraightAheadCalculation \
   -Poutput=build/geradeaus
 ```
 
@@ -140,7 +140,7 @@ Sinnvolle Tests sind: Engstelle verlassen, trotz Insel das Ziel erreichen, keine
 ```sh
 ./gradlew runBotScenario -Prounds=5 -Pticks=2000 -Poutput=build/standard
 ./gradlew runBotScenario -Prounds=5 -Pticks=2000 \
-  -Palgorithm=one.xis.seabattle.game.StraightAheadCalculation -Poutput=build/variante
+  -Palgorithm=dev.meak.seabattle.game.StraightAheadCalculation -Poutput=build/variante
 ```
 
 Zusätzlich zur Vorschau entstehen pro Algorithmus `benchmark.csv`-Dateien. Vor jeder Messreihe laufen zwei Aufwärmdurchläufe. Jede Runde startet mit frischer Spielsituation und frischer Algorithmusinstanz. Gemessen werden separat:
@@ -176,7 +176,7 @@ Rückgabe: eine Fahrzeuginstanz aus `candidates()` oder `null`, wenn kein Ziel g
 
 Die Auswahl ändert die Gewichtung **innerhalb** der Kandidatenliste. Sie verändert weder Erkennungsreichweiten noch den bisherigen Takt: Boote/U-Boote wählen weiterhin versetzt alle 20 Takte, Flugzeuge derzeit jede Runde. Die Standardimplementierung kann bei der Auswahl die noch gültige Erinnerung an einen verlorenen U-Boot-Kontakt beibehalten; eine eigene Implementierung wird trotzdem aufgerufen. Kollisionsvermeidung, Tauchtaktik und Steuerung gehören zur Bewegungsimplementierung. Der Standard behält ihre Prioritäten; eine eigene Bewegungsimplementierung ersetzt diese Entscheidungen vollständig.
 
-Ein bewusst einfaches Beispiel findet sich in `src/main/java/one/xis/seabattle/game/NearestTargetSelection.java`: Es nimmt immer den nächstgelegenen zulässigen Gegner, ohne zusätzliche menschliche Zielpriorität. Du kannst dort eine eigene Bewertung einsetzen.
+Ein bewusst einfaches Beispiel findet sich in `src/main/java/dev/meak/seabattle/game/NearestTargetSelection.java`: Es nimmt immer den nächstgelegenen zulässigen Gegner, ohne zusätzliche menschliche Zielpriorität. Du kannst dort eine eigene Bewertung einsetzen.
 
 ```java
 BotScenario scenario = BotScenario.parse(script)
@@ -194,7 +194,7 @@ assertTrue(run.targetDecisions().stream()
 
 ```sh
 ./gradlew runBotScenario \
-  -PtargetSelection=one.xis.seabattle.game.NearestTargetSelection \
+  -PtargetSelection=dev.meak.seabattle.game.NearestTargetSelection \
   -Poutput=build/naechstes-ziel -Prounds=5
 ```
 
@@ -240,8 +240,8 @@ public void calculate(BotSituation situation, long tickId, Map<String, BotGoal> 
 
 ```sh
 ./gradlew runBotScenario \
-  -PtargetSelection=one.xis.seabattle.game.NearestTargetSelection \
-  -Palgorithm=one.xis.seabattle.game.GoalFollowingCalculation \
+  -PtargetSelection=dev.meak.seabattle.game.NearestTargetSelection \
+  -Palgorithm=dev.meak.seabattle.game.GoalFollowingCalculation \
   -Pscenario=scenarios/target-choice.txt -Poutput=build/eigene-fahrt
 ```
 
@@ -279,16 +279,16 @@ Erzeugen der Sitzung, niemals per Reflection innerhalb eines Ticks.
 Als JVM-Optionen, beispielsweise in der IDE:
 
 ```text
--DseaBattle.botTargetSelection=one.xis.seabattle.game.NearestTargetSelection
--DseaBattle.botCalculation=one.xis.seabattle.game.GoalFollowingCalculation
+-DseaBattle.botTargetSelection=dev.meak.seabattle.game.NearestTargetSelection
+-DseaBattle.botCalculation=dev.meak.seabattle.game.GoalFollowingCalculation
 ```
 
 Oder beim selbst gestarteten lokalen Spiel:
 
 ```sh
-./gradlew runSeaBattleXis \
-  -DseaBattle.botTargetSelection=one.xis.seabattle.game.NearestTargetSelection \
-  -DseaBattle.botCalculation=one.xis.seabattle.game.GoalFollowingCalculation
+./gradlew runSeaBattleMeak \
+  -DseaBattle.botTargetSelection=dev.meak.seabattle.game.NearestTargetSelection \
+  -DseaBattle.botCalculation=dev.meak.seabattle.game.GoalFollowingCalculation
 ```
 
 Beide Einstellungen sind unabhängig. Eine ungültige Klasse erzeugt einen klaren Fehler;

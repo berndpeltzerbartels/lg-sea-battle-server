@@ -1,9 +1,9 @@
 plugins {
     id 'java'
-    id 'one.xis.plugin'
+    id 'dev.meak.plugin'
 }
 
-group = 'one.xis.seabattle'
+group = 'dev.meak.seabattle'
 version = '0.1.0-SNAPSHOT'
 
 java {
@@ -21,10 +21,10 @@ sourceSets {
 }
 
 dependencies {
-    implementation project.hasProperty('seaBattleNative') ? 'one.xis:xis-boot-native' : 'one.xis:xis-boot-http'
-    implementation 'one.xis:xis-sql'
-    implementation 'one.xis:xis-authentication'
-    implementation 'one.xis:xis-local-credentials'
+    implementation project.hasProperty('seaBattleNative') ? 'dev.meak:meak-boot-native' : 'dev.meak:meak-boot'
+    implementation 'dev.meak:meak-sql'
+    implementation 'dev.meak:meak-authentication'
+    implementation 'dev.meak:meak-local-credentials'
     implementation 'com.google.code.gson:gson:2.10.1'
     implementation 'org.locationtech.jts:jts-core:1.20.0'
     implementation 'org.mapstruct:mapstruct:1.6.3'
@@ -123,15 +123,15 @@ tasks.register('generateBuildInfo') {
 }
 
 processResources.dependsOn copySeaBattleClient, generateBuildInfo
-tasks.matching { it.name == 'xisGenerateNativeResourceCatalog' }.configureEach {
+tasks.matching { it.name == 'generateNativeResourceCatalog' }.configureEach {
     dependsOn copySeaBattleClient, generateBuildInfo
 }
 
-tasks.register('runSeaBattleXis', JavaExec) {
+tasks.register('runSeaBattleMeak', JavaExec) {
     group = 'application'
-    description = 'Starts the Sea Battle XIS application.'
+    description = 'Starts the Sea Battle MEAK application.'
     classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'one.xis.seabattle.SeaBattleApplication'
+    mainClass = 'dev.meak.seabattle.SeaBattleApplication'
     args = [project.findProperty('port') ?: '9090']
     dependsOn classes
 }
@@ -140,7 +140,7 @@ tasks.register('runDirectBenchmark', JavaExec) {
     group = 'verification'
     description = 'Runs the Sea Battle direct in-memory benchmark without HTTP.'
     classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'one.xis.seabattle.game.GameSessionDirectBenchmarkMain'
+    mainClass = 'dev.meak.seabattle.game.GameSessionDirectBenchmarkMain'
     args = [
             '--clients', project.findProperty('clients') ?: '30',
             '--update-clients', project.findProperty('updateClients') ?: '1',
@@ -170,7 +170,7 @@ tasks.register('compileDirectBenchmarkNative', Exec) {
         executable graalVmHome ? file("$graalVmHome/bin/native-image").absolutePath : 'native-image'
         def outputFile = layout.buildDirectory.file('native/game-session-direct-benchmark').get().asFile
         outputFile.parentFile.mkdirs()
-        def directDependencyNames = ['xis-context']
+        def directDependencyNames = ['meak-context']
         def directDependencies = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts
                 .findAll { directDependencyNames.contains(it.name) }
                 .collect { it.file }
@@ -184,7 +184,7 @@ tasks.register('compileDirectBenchmarkNative', Exec) {
                 '-march=native',
                 '-cp',
                 nativeClasspath,
-                'one.xis.seabattle.game.GameSessionDirectBenchmarkMain',
+                'dev.meak.seabattle.game.GameSessionDirectBenchmarkMain',
                 outputFile.absolutePath
     }
 }
@@ -194,7 +194,7 @@ tasks.register('runBotScenario', JavaExec) {
     group = 'verification'
     description = 'Runs a text-grid bot scenario and writes a playback/CSV report; optional benchmark.'
     classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'one.xis.seabattle.game.BotScenarioMain'
+    mainClass = 'dev.meak.seabattle.game.BotScenarioMain'
     dependsOn testClasses
     args = [project.findProperty('scenario') ?: 'scenarios/island-corner.txt',
             project.findProperty('output') ?: 'build/bot-scenario',

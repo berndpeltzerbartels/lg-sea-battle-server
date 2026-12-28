@@ -60,7 +60,7 @@ objects:
   const initialState = await (await page.request.get(`${base}/game/state`)).json();
   assert.ok(initialState.ships.every(s => !s.controlledBy?.startsWith(`player-${alias}-`)));
 
-  // Another client registers while the applicant stays on the open XIS page.
+  // Another client registers while the applicant stays on the open MEAK page.
   const captain = await browser.newContext();
   const captainAccount = `crew-smoke-${Date.now()}`;
   const registration = await captain.request.post(`${base}/game/start`, { data: {
@@ -92,9 +92,9 @@ objects:
     console.log({ eventStream, errors, body: await page.locator("body").innerText(), ship: ship.id });
     throw error;
   }
-  assert.ok(eventStream, "XIS SSE connection must be active");
+  assert.ok(eventStream, "MEAK SSE connection must be active");
   await page.locator("#shipId").selectOption(ship.id);
-  await page.locator('button[xis\\:action="request"]').click();
+  await page.locator('button[m\\:action="request"]').click();
   await page.locator("li").filter({ hasText: `${ship.id}: Offen` }).waitFor();
   await page.reload();
   await page.locator("li").filter({ hasText: `${ship.id}: Offen` }).waitFor();
@@ -135,7 +135,7 @@ objects:
   await rejected.getByRole("button", { name: "Schiff ausw\u00e4hlen" }).click();
   await rejected.waitForURL("**/crew.html");
   await rejected.locator("#shipId").selectOption(ship.id);
-  await rejected.locator('button[xis\\:action="request"]').click();
+  await rejected.locator('button[m\\:action="request"]').click();
   await inbox.getByRole("button", { name: "Ablehnen" }).click();
   await rejected.locator("li").filter({ hasText: `${ship.id}: Abgelehnt` }).waitFor();
   assert.equal(await rejected.locator(`#shipId option[value="${ship.id}"]`).count(), 0);
@@ -152,7 +152,7 @@ objects:
   await rejected.locator("li").filter({ hasText: `${ship.id}: Abgelehnt` }).waitFor();
   assert.equal(await rejected.locator(`#shipId option[value="${ship.id}"]`).count(), 0);
   await rejected.locator("#shipId").selectOption(otherShip.id);
-  await rejected.locator('button[xis\\:action="request"]').click();
+  await rejected.locator('button[m\\:action="request"]').click();
   await rejected.locator("li").filter({ hasText: `${otherShip.id}: Offen` }).waitFor();
   await bridge.setViewportSize({ width: 1280, height: 900 });
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -221,7 +221,7 @@ objects:
   await page.waitForFunction(() => Boolean(document.querySelector('#nickname')?.value));
   await page.locator("#team").selectOption("dark");
   await page.locator("#vehicleType").selectOption("submarine");
-  await page.locator('button[xis\\:action="startGame"]').click();
+  await page.locator('button[m\\:action="startGame"]').click();
   await page.waitForURL("**/app?vehicle=submarine").catch(async error => {
     console.log(await page.locator("body").innerText());
     throw error;
@@ -236,7 +236,7 @@ objects:
   assert.equal(changedState.killsByPlayer[own.controlledBy] ?? 0, beforeSwitch.killsByPlayer[oldShip.controlledBy] ?? 0);
   assert.deepEqual(changedState.destroyedShipsByTeam, beforeSwitch.destroyedShipsByTeam);
   assert.deepEqual(errors, []);
-  console.log("PASS: XIS recruitment, shared cannon smoke on bridge and flak, exclusive stations, bridge/torpedo view, driver handover, leave and reconnect");
+  console.log("PASS: MEAK recruitment, shared cannon smoke on bridge and flak, exclusive stations, bridge/torpedo view, driver handover, leave and reconnect");
 } finally {
   await browser.close();
 }

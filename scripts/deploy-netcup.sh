@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOST="bernd@159.195.63.236"
 JAR="$ROOT_DIR/build/libs/lg-sea-battle-server-0.1.0-SNAPSHOT.jar"
 cd "$ROOT_DIR"
-./gradlew xisJar
+./gradlew meakJar
 remote_tmp="$(ssh "$HOST" 'mktemp -d /tmp/seabattle-deploy.XXXXXX')"
 trap 'ssh "$HOST" "rm -rf -- $remote_tmp"' EXIT
 scp "$JAR" "$HOST:$remote_tmp/"

@@ -9,8 +9,8 @@ REMOTE_JAR="/opt/sea-battle/sea-battle.jar"
 
 cd "$ROOT_DIR"
 
-echo "Building Sea Battle server with xisJar..."
-./gradlew xisJar
+echo "Building Sea Battle server with meakJar..."
+./gradlew meakJar
 
 echo "Uploading $(basename "$JAR_PATH") to $REMOTE_HOST..."
 scp "$JAR_PATH" "$REMOTE_HOST:$REMOTE_TMP"
