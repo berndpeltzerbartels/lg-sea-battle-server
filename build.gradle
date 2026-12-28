@@ -32,7 +32,6 @@ dependencies {
     annotationProcessor 'org.projectlombok:lombok:1.18.34'
     annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
     runtimeOnly 'com.h2database:h2:2.2.224'
-    runtimeOnly 'org.mariadb.jdbc:mariadb-java-client:3.5.3'
     runtimeOnly 'org.postgresql:postgresql:42.7.7'
 
     testImplementation 'org.junit.jupiter:junit-jupiter-api:5.10.2'
