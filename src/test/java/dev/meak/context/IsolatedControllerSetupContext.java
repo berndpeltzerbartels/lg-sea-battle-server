@@ -10,8 +10,8 @@ public final class IsolatedControllerSetupContext {
         var builder = new AppContextBuilderImpl() {
             @Override protected PackageScanResult scanResult(Annotations annotations) {
                 var result = super.scanResult(annotations);
-                result.getAnnotatedComponentClasses().removeIf(type -> type.getName().startsWith("dev.meak.seabattle."));
-                result.getProxyInterfacesByFactory().values().forEach(types -> types.removeIf(type -> type.getName().startsWith("dev.meak.seabattle.")));
+                result.getAnnotatedComponentClasses().removeIf(type -> type.getName().startsWith("de.kuestenkrieg."));
+                result.getProxyInterfacesByFactory().values().forEach(types -> types.removeIf(type -> type.getName().startsWith("de.kuestenkrieg.")));
                 return result;
             }
         };

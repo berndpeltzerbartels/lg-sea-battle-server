@@ -16,7 +16,7 @@ public final class IsolatedAdminPageContext {
         this.account = account;
         context = builder.withMeak().withSingleton(user).withSingleton(service).withSingletons(dependencies)
                 .withSingletonClass(page).withSingletonClass(validator)
-                .withSingletonClass(dev.meak.seabattle.webapp.validation.RangeValidator.class)
+                .withSingletonClass(de.kuestenkrieg.webapp.validation.RangeValidator.class)
                 .withSingletonClass(TestUserAccountService.class)
                 .withSingletonClass(TestLocalCredentialService.class).build();
     }
@@ -32,9 +32,9 @@ public final class IsolatedAdminPageContext {
         return new AppContextBuilderImpl() {
             @Override protected PackageScanResult scanResult(Annotations annotations) {
                 var result = super.scanResult(annotations);
-                result.getAnnotatedComponentClasses().removeIf(type -> type.getName().startsWith("dev.meak.seabattle."));
+                result.getAnnotatedComponentClasses().removeIf(type -> type.getName().startsWith("de.kuestenkrieg."));
                 result.getProxyInterfacesByFactory().values().forEach(types ->
-                        types.removeIf(type -> type.getName().startsWith("dev.meak.seabattle.")));
+                        types.removeIf(type -> type.getName().startsWith("de.kuestenkrieg.")));
                 return result;
             }
         };

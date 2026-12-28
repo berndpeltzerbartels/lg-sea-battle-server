@@ -3,7 +3,7 @@ plugins {
     id 'dev.meak.plugin'
 }
 
-group = 'dev.meak.seabattle'
+group = 'de.kuestenkrieg'
 version = '0.1.0-SNAPSHOT'
 
 java {
@@ -131,7 +131,7 @@ tasks.register('runSeaBattleMeak', JavaExec) {
     group = 'application'
     description = 'Starts the Sea Battle MEAK application.'
     classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'dev.meak.seabattle.SeaBattleApplication'
+    mainClass = 'de.kuestenkrieg.SeaBattleApplication'
     args = [project.findProperty('port') ?: '9090']
     dependsOn classes
 }
@@ -140,7 +140,7 @@ tasks.register('runDirectBenchmark', JavaExec) {
     group = 'verification'
     description = 'Runs the Sea Battle direct in-memory benchmark without HTTP.'
     classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'dev.meak.seabattle.game.GameSessionDirectBenchmarkMain'
+    mainClass = 'de.kuestenkrieg.game.GameSessionDirectBenchmarkMain'
     args = [
             '--clients', project.findProperty('clients') ?: '30',
             '--update-clients', project.findProperty('updateClients') ?: '1',
@@ -184,7 +184,7 @@ tasks.register('compileDirectBenchmarkNative', Exec) {
                 '-march=native',
                 '-cp',
                 nativeClasspath,
-                'dev.meak.seabattle.game.GameSessionDirectBenchmarkMain',
+                'de.kuestenkrieg.game.GameSessionDirectBenchmarkMain',
                 outputFile.absolutePath
     }
 }
@@ -194,7 +194,7 @@ tasks.register('runBotScenario', JavaExec) {
     group = 'verification'
     description = 'Runs a text-grid bot scenario and writes a playback/CSV report; optional benchmark.'
     classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'dev.meak.seabattle.game.BotScenarioMain'
+    mainClass = 'de.kuestenkrieg.game.BotScenarioMain'
     dependsOn testClasses
     args = [project.findProperty('scenario') ?: 'scenarios/island-corner.txt',
             project.findProperty('output') ?: 'build/bot-scenario',
