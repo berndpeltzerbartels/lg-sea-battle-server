@@ -8,6 +8,32 @@ import java.util.*;
 @Service
 public class CrewService {
     private static final List<String> STATIONS = List.of("bridge", "flak", "cannon", "lookout");
+    /** The destroyer adds a gunner for each extra gun: up to seven aboard, but one person can still take any post. */
+    private static final List<String> DESTROYER_STATIONS = List.of("bridge", "flak", "cannon", "lookout",
+            "cannon-aft", "flak-aft", "flak-mid");
+
+    private static List<String> stations(Crew c) {
+        return Destroyer.TYPE.equals(c.vehicleType) ? DESTROYER_STATIONS : STATIONS;
+    }
+
+    /** "flak" or "cannon" for a gun station, else null. */
+    static String weaponOf(String station) {
+        if (station == null) return null;
+        if (station.equals("flak") || station.startsWith("flak-")) return "flak";
+        if (station.equals("cannon") || station.startsWith("cannon-")) return "cannon";
+        return null;
+    }
+
+    private static List<String> gunStations(Crew c) {
+        return stations(c).stream().filter(s -> weaponOf(s) != null).toList();
+    }
+
+    /** The caller's own gun station if it is of {@code weapon}'s type, so the extra guns use the flak and cannon commands. */
+    private String mountFor(String playerId, String weapon) {
+        Crew c = crew(playerId);
+        Member m = c == null ? null : c.members.get(playerId);
+        return m != null && weapon.equals(weaponOf(m.station())) ? m.station() : weapon;
+    }
     private final GameStateService game;
     private final SeaBattlePlayerRegistry players;
     private final Map<String, Crew> byPlayer = new HashMap<>();
@@ -68,6 +94,8 @@ public class CrewService {
         final String team;
         String controller;
         String shipId;
+        /** Torpedo boat or destroyer; kept across respawns of the same crew. */
+        String vehicleType;
         long respawnAt;
         final LinkedHashMap<String, Member> members = new LinkedHashMap<>();
         final Map<String, AimRequest> aimRequests = new LinkedHashMap<>();
@@ -77,6 +105,7 @@ public class CrewService {
             this.controller = controller;
             this.shipId = ship.id();
             this.team = ship.teamId();
+            this.vehicleType = Destroyer.isCrewShipType(ship.vehicleType()) ? ship.vehicleType() : "torpedo-boat";
         }
     }
     public record Member(String playerId, String name, String station, long revision) {}
@@ -150,10 +179,11 @@ public class CrewService {
         requireActive(c);
         if (!List.of("flat", "air-defense").contains(command.mode())) throw new IllegalArgumentException("Unbekannte Ausrichtung.");
         boolean air = command.mode().equals("air-defense");
-        for (String station : List.of("flak", "cannon")) {
+        for (String station : gunStations(c)) {
             if (c.members.values().stream().anyMatch(m -> m.station().equals(station))) continue;
-            game.aimCrewWeapon(c.controller, c.team, station, station.equals("flak") ? Math.PI : 0,
-                    air ? Math.toRadians(station.equals("flak") ? 18 : 20) : 0);
+            boolean flak = weaponOf(station).equals("flak");
+            double pitch = air ? Math.toRadians(flak ? 18 : 20) : 0;
+            game.aimCrewWeapon(c.controller, c.team, station, restYaw(c, station), Math.max(pitch, restPitch(c, station)));
             c.vacantSince.put(station, Long.MAX_VALUE);
         }
         if (c.members.values().stream().noneMatch(m -> m.station().equals("lookout"))) {
@@ -179,7 +209,7 @@ public class CrewService {
         // Team activation can rebuild the world, so activate all teams before assigning ships.
         for (Crew c : surviving) game.activateTeam(c.team);
         for (Crew c : surviving) {
-            game.assignPlayerVehicle(c.controller, c.team, "torpedo-boat");
+            game.assignPlayerVehicle(c.controller, c.team, c.vehicleType);
             c.members.replaceAll((id, m) -> new Member(id, m.name(), m.station(), ++revision));
         }
         round = game.recruitmentRoundIdentity();
@@ -194,7 +224,7 @@ public class CrewService {
         Crew crew = byPlayer.get(player);
         if (crew == null) {
             var ship = game.snapshot().ships().stream().filter(s -> player.equals(s.controlledBy())
-                    && "torpedo-boat".equals(s.vehicleType()) && "active".equals(s.state())).findFirst().orElse(null);
+                    && Destroyer.isCrewShipType(s.vehicleType()) && "active".equals(s.state())).findFirst().orElse(null);
             if (ship == null) return null;
             crew = new Crew(player, ship);
             crew.members.put(player, new Member(player, players.playerName(players.aliasForPlayer(player)), "bridge", ++revision));
@@ -210,14 +240,14 @@ public class CrewService {
         String controller = group == null ? player : group.controller;
         if (game.snapshot().ships().stream().anyMatch(v -> controller.equals(v.controlledBy()) && "active".equals(v.state()))) return;
         String team = players.teamIdForPlayer(player);
-        var replacement = game.reenter(controller, team, group == null ? null : "torpedo-boat");
+        var replacement = game.reenter(controller, team, group == null ? null : group.vehicleType);
         if (replacement.isPresent()) {
             if (group != null) { group.shipId = replacement.get().id(); group.respawnAt = 0; group.aimRequests.clear(); }
             return;
         }
         // Materialize crews for surviving solo torpedo-boat controllers before counting free seats.
         for (var ship : game.snapshot().ships()) {
-            if (!team.equals(ship.teamId()) || !"active".equals(ship.state()) || !"torpedo-boat".equals(ship.vehicleType())
+            if (!team.equals(ship.teamId()) || !"active".equals(ship.state()) || !Destroyer.isCrewShipType(ship.vehicleType())
                     || !players.isRegisteredPlayer(ship.controlledBy()) || byPlayer.containsKey(ship.controlledBy())) continue;
             Crew existing = new Crew(ship.controlledBy(), ship);
             existing.members.put(existing.controller, new Member(existing.controller, players.playerName(players.aliasForPlayer(existing.controller)), "bridge", ++revision));
@@ -228,13 +258,13 @@ public class CrewService {
                 : List.copyOf(group.members.values());
         var active = game.snapshot().ships().stream().filter(v -> "active".equals(v.state())).map(VehicleSnapshot::id).collect(java.util.stream.Collectors.toSet());
         var destinations = new HashSet<>(byPlayer.values()).stream()
-                .filter(c -> c != group && c.team.equals(team) && active.contains(c.shipId) && c.members.size() < 4)
+                .filter(c -> c != group && c.team.equals(team) && active.contains(c.shipId) && c.members.size() < stations(c).size())
                 .sorted(Comparator.<Crew>comparingInt(c -> c.members.size()).thenComparing(c -> c.id)).toList();
-        if (destinations.stream().mapToInt(c -> 4 - c.members.size()).sum() < displaced.size()) return;
-        Crew together = destinations.stream().filter(c -> 4 - c.members.size() >= displaced.size()).findFirst().orElse(null);
+        if (destinations.stream().mapToInt(c -> stations(c).size() - c.members.size()).sum() < displaced.size()) return;
+        Crew together = destinations.stream().filter(c -> stations(c).size() - c.members.size() >= displaced.size()).findFirst().orElse(null);
         for (Member member : displaced) {
-            Crew destination = together != null ? together : destinations.stream().filter(c -> c.members.size() < 4).findFirst().orElseThrow();
-            String station = STATIONS.stream().filter(s -> destination.members.values().stream().noneMatch(m -> s.equals(m.station()))).findFirst().orElseThrow();
+            Crew destination = together != null ? together : destinations.stream().filter(c -> c.members.size() < stations(c).size()).findFirst().orElseThrow();
+            String station = stations(destination).stream().filter(s -> destination.members.values().stream().noneMatch(m -> s.equals(m.station()))).findFirst().orElseThrow();
             destination.members.put(member.playerId(), new Member(member.playerId(), member.name(), station, ++revision));
             byPlayer.put(member.playerId(), destination);
         }
@@ -272,11 +302,23 @@ public class CrewService {
         alignIdlePositions();
     }
 
+    /** Torpedo boat flak rests facing aft; on the destroyer each gun faces away from the superstructure. */
+    private static double restPitch(Crew c, String station) {
+        return Destroyer.TYPE.equals(c.vehicleType) ? Destroyer.restPitch(station) : 0;
+    }
+
+    private static double restYaw(Crew c, String station) {
+        if (Destroyer.TYPE.equals(c.vehicleType)) return Destroyer.restYaw(station);
+        return station.equals("flak") ? Math.PI : 0;
+    }
+
     synchronized void alignIdlePositions() {
         long now = aimNowMillis();
         for (Crew c : new HashSet<>(byPlayer.values())) {
             if (game.snapshot().ships().stream().noneMatch(s -> s.id().equals(c.shipId) && "active".equals(s.state()))) continue;
-            for (String station : List.of("flak", "cannon", "lookout")) {
+            var idle = new ArrayList<>(gunStations(c));
+            idle.add("lookout");
+            for (String station : idle) {
                 if (c.members.values().stream().anyMatch(m -> station.equals(m.station()))) {
                     c.vacantSince.remove(station);
                     continue;
@@ -284,7 +326,7 @@ public class CrewService {
                 long since = c.vacantSince.computeIfAbsent(station, key -> now);
                 if (since == Long.MAX_VALUE || now - since < 30_000) continue;
                 if (station.equals("lookout")) c.lookoutReset++;
-                else game.aimCrewWeapon(c.controller, c.team, station, station.equals("flak") ? Math.PI : 0, 0);
+                else game.aimCrewWeapon(c.controller, c.team, station, restYaw(c, station), restPitch(c, station));
                 c.vacantSince.put(station, Long.MAX_VALUE);
             }
         }
@@ -298,7 +340,7 @@ public class CrewService {
         if (ship != null) { c.shipId = ship.id(); c.respawnAt = 0; }
         else if (c.respawnAt == 0) c.respawnAt = System.currentTimeMillis() + 6000;
         else if (game.gameMode() == GameMode.ENDLESS && System.currentTimeMillis() >= c.respawnAt) {
-            game.assignPlayerVehicle(c.controller, c.team, "torpedo-boat");
+            game.assignPlayerVehicle(c.controller, c.team, c.vehicleType);
             c.respawnAt = System.currentTimeMillis() + 1000;
         }
         Member m = c.members.get(player);
@@ -313,7 +355,7 @@ public class CrewService {
         // Refresh the crew's ship after respawn before validating admission.
         view(recipient);
         if (players.isAliasRegistered(applicant.alias()) || hasAccount(applicant.id())) throw new IllegalArgumentException("Bereits an Bord.");
-        String station = STATIONS.stream().filter(s -> c.members.values().stream().noneMatch(m -> s.equals(m.station())))
+        String station = stations(c).stream().filter(s -> c.members.values().stream().noneMatch(m -> s.equals(m.station())))
                 .findFirst().orElseThrow(() -> new IllegalArgumentException("Alle Positionen sind belegt."));
         if (game.snapshot().ships().stream().noneMatch(s -> s.id().equals(c.shipId) && c.controller.equals(s.controlledBy()) && "active".equals(s.state())))
             throw new IllegalArgumentException("Schiff nicht aktiv.");
@@ -329,7 +371,7 @@ public class CrewService {
 
     public synchronized View switchStation(Command command) {
         Crew c = authorized(command, null);
-        if (!STATIONS.contains(command.station())) throw new IllegalArgumentException("Unbekannte Position.");
+        if (!stations(c).contains(command.station())) throw new IllegalArgumentException("Unbekannte Position.");
         if (c.members.values().stream().anyMatch(m -> m.station().equals(command.station()) && !m.playerId().equals(command.playerId())))
             throw new IllegalArgumentException("Position bereits belegt.");
         Member old = c.members.get(command.playerId());
@@ -356,45 +398,48 @@ public class CrewService {
         PlayerStateUpdate u = Objects.requireNonNull(command.motion());
         requireActive(c);
         return game.updatePlayerState(new PlayerStateUpdate(c.controller, c.team, u.x(), u.z(), u.heading(), u.speed(),
-                u.turnVelocity(), u.engineOrder(), u.rudderDegrees(), u.clientTime(), u.debugTeleport(), "torpedo-boat",
+                u.turnVelocity(), u.engineOrder(), u.rudderDegrees(), u.clientTime(), u.debugTeleport(), c.vehicleType,
                 0, 0, null, null, null, null, "surface"));
     }
 
     public synchronized GameSnapshot aim(Command command) {
         Crew c = authorized(command, command.station());
-        if (!List.of("flak", "cannon").contains(command.station())) throw new IllegalArgumentException("Kein Geschuetz.");
+        String weapon = weaponOf(command.station());
+        if (weapon == null) throw new IllegalArgumentException("Kein Geschuetz.");
         requireActive(c);
         var u = Objects.requireNonNull(command.motion());
-        Double yaw = command.station().equals("flak") ? u.flakYaw() : u.cannonYaw();
-        Double pitch = command.station().equals("flak") ? u.flakPitch() : u.cannonPitch();
+        Double yaw = weapon.equals("flak") ? u.flakYaw() : u.cannonYaw();
+        Double pitch = weapon.equals("flak") ? u.flakPitch() : u.cannonPitch();
         if (yaw == null || pitch == null || !Double.isFinite(yaw) || !Double.isFinite(pitch)) throw new IllegalArgumentException("Ungueltige Ausrichtung.");
         return game.aimCrewWeapon(c.controller, c.team, command.station(), yaw, pitch);
     }
 
     public synchronized GameSnapshot dropDepthCharges(Command command) {
         Crew c = authorized(command, null);
-        if (!List.of("bridge", "lookout", "flak").contains(c.members.get(command.playerId()).station()))
+        if (!List.of("bridge", "lookout", "flak", "flak-aft").contains(c.members.get(command.playerId()).station()))
             throw new IllegalArgumentException("Nur Bruecke, Ausguck oder Flak.");
         requireActive(c);
         return game.dropDepthCharges(c.controller, command.playerId(), c.shipId);
     }
 
     public synchronized GameSnapshot fire(Command command, String station) {
-        Crew c = authorized(command, station.equals("torpedo") ? "bridge" : station);
+        String mount = station.equals("torpedo") ? "bridge" : mountFor(command.playerId(), station);
+        Crew c = authorized(command, mount);
         requireActive(c);
         if (station.equals("torpedo")) {
-            return game.fireTorpedo(new FireTorpedoRequest(c.controller, c.team, "torpedo-boat", 0, 0, 0, 0, 0, 2, 0,
+            return game.fireTorpedo(new FireTorpedoRequest(c.controller, c.team, c.vehicleType, 0, 0, 0, 0, 0, 2, 0,
                     0, 0, command.tubeSide(), 0, "surface"));
         }
         var s = Objects.requireNonNull(command.shot());
         var shot = new FlakFireRequest(c.controller, c.team, c.shipId, s.x(), s.y(), s.z(), s.vx(), s.vy(), s.vz(), s.weaponYaw(), s.weaponPitch());
-        return station.equals("flak") ? game.fireFlak(shot, command.playerId()) : game.fireCannon(shot, command.playerId());
+        return station.equals("flak") ? game.fireFlak(shot, command.playerId(), mount) : game.fireCannon(shot, command.playerId(), mount);
     }
 
     public synchronized GameSnapshot planeHit(HitCommand command) {
         var hit = Objects.requireNonNull(command.hit());
         if (!List.of("flak", "cannon").contains(hit.weaponType())) throw new IllegalArgumentException("Unbekannte Waffe.");
-        Crew c = authorized(new Command(command.playerId(), command.shipId(), command.revision(), null, null, null, null), hit.weaponType());
+        Crew c = authorized(new Command(command.playerId(), command.shipId(), command.revision(), null, null, null, null),
+                mountFor(command.playerId(), hit.weaponType()));
         requireActive(c);
         return game.reportClientPlaneHit(new ClientPlaneHitRequest(c.controller, c.team, c.shipId, hit.targetShipId(), hit.weaponType(), hit.x(), hit.y(), hit.z()));
     }

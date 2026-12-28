@@ -27,6 +27,7 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
     return switch (type == null ? "torpedo-boat" : type) {
       case "submarine" -> new Submarine(id, team, position, heading, controller);
       case "scout-plane" -> new ScoutPlane(id, team, position, heading, controller);
+      case Destroyer.TYPE -> new Destroyer(id, team, position, heading, controller);
       default -> new TorpedoBoat(id, team, position, heading, controller);
     };
   }
@@ -47,9 +48,13 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
     next.respawnAtSeconds = respawnAtSeconds;
     next.torpedoesRemaining = torpedoesRemaining;
     if (next instanceof Submarine && this instanceof SurfaceVehicle) next.y = Math.min(y, 0);
-    if (next instanceof SurfaceVehicle surface && this instanceof SurfaceVehicle old) {
+    // A destroyer's crewed flak stands ahead of the bridge: a torpedo boat's aft-facing aim
+    // would point it at the wheelhouse, so keep the new hull's own rest direction.
+    if (next instanceof SurfaceVehicle surface && this instanceof SurfaceVehicle old
+        && (next instanceof Destroyer) == (this instanceof Destroyer)) {
       surface.flakAim(old.flakYawValue(), old.flakPitchValue());
     }
+    if (next instanceof Destroyer destroyer && this instanceof Destroyer old) destroyer.copyExtraGunAims(old);
     return next;
   }
 
@@ -65,6 +70,7 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
     copy.lifeId = lifeId;
     copy.flakAim(flakYawValue(), flakPitchValue());
     copy.cannonAim(cannonYawValue(), cannonPitchValue());
+    if (copy instanceof Destroyer destroyer && this instanceof Destroyer old) destroyer.copyExtraGunAims(old);
     if (copy instanceof Submarine sub) sub.copyRecordedDepth((Submarine) this);
     return copy;
   }
@@ -203,6 +209,11 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
 
   protected double cannonPitchValue() {
     return 0;
+  }
+
+  /** Destroyer's extra guns; null for every other ship. */
+  protected java.util.List<Double> extraGunAimsValue() {
+    return null;
   }
 
   final void nextFireTime(double time) {
@@ -373,6 +384,7 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
         MathSupport.round(cannonYawValue()),
         MathSupport.round(cannonPitchValue()),
         depthState(),
-        lifeId);
+        lifeId,
+        extraGunAimsValue());
   }
 }

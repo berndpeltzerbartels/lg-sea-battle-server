@@ -1,15 +1,16 @@
 package de.kuestenkrieg.game;
 
 /** Cheap navigation envelope, built once per round; detailed collision stays in WreckPhysics. */
-record BotWreckObstacle(double x, double z, double bottom, double top) {
+record BotWreckObstacle(double x, double z, double bottom, double top, double halfLength) {
     static BotWreckObstacle of(Wreck wreck, double age) {
         WreckPhysics.Pose now = WreckPhysics.pose(wreck, age);
         WreckPhysics.Pose soon = WreckPhysics.pose(wreck, Math.min(age + 3, wreck.sinkSeconds()));
         // Enclose the tilted hull, including the waterline-to-deck offset.
-        double extent = 4.2 * SeaBattleGameConfig.TORPEDO_BOAT_SCALE * Math.abs(Math.sin(soon.pitch()))
+        double halfLength = wreck.ship() instanceof Destroyer ? HullProfile.DESTROYER.bowZ() : 4.2;
+        double extent = halfLength * SeaBattleGameConfig.TORPEDO_BOAT_SCALE * Math.abs(Math.sin(soon.pitch()))
                 + .79 * SeaBattleGameConfig.TORPEDO_BOAT_SCALE * Math.abs(Math.sin(soon.roll()))
                 + .74 * SeaBattleGameConfig.TORPEDO_BOAT_SCALE;
-        return new BotWreckObstacle(now.x(), now.z(), soon.y() - extent, now.y() + extent);
+        return new BotWreckObstacle(now.x(), now.z(), soon.y() - extent, now.y() + extent, halfLength);
     }
 
     boolean courseClear(Vehicle vehicle, BotNavigation.Course course, double range, double horizon) {
@@ -25,8 +26,9 @@ record BotWreckObstacle(double x, double z, double bottom, double top) {
         if (approach <= 0) return true;
         double time = MathSupport.clamp(approach / Math.max(.001, speed * speed), 0, horizon);
         double closestX = dx - vx * time, closestZ = dz - vz * time;
-        double clearance = (vehicle instanceof Submarine ? 5.02 : 4.2) * SeaBattleGameConfig.TORPEDO_BOAT_SCALE
-                + 4.2 * SeaBattleGameConfig.TORPEDO_BOAT_SCALE + 3;
+        double own = vehicle instanceof Submarine ? 5.02 : vehicle instanceof Destroyer ? HullProfile.DESTROYER.bowZ() : 4.2;
+        double clearance = own * SeaBattleGameConfig.TORPEDO_BOAT_SCALE
+                + halfLength * SeaBattleGameConfig.TORPEDO_BOAT_SCALE + 3;
         return closestX * closestX + closestZ * closestZ >= clearance * clearance;
     }
 }

@@ -4595,6 +4595,42 @@ class GameSessionTest {
     }
 
     @Test
+    void destroyerWinsHeadOnRamAgainstTorpedoBoat() {
+        GameSession session = new GameSession(new GameSetup(
+                "destroyer-head-on-ram-test",
+                new WorldMap(9073, List.of()),
+                List.of(
+                        new FleetSetup("red", List.of(ship("red-1", "red", 0, -50, 0, "scenario", ENGINE_FULL, 0, 99, "destroyer"))),
+                        new FleetSetup("blue", List.of(ship("blue-1", "blue", 0, 50, Math.PI, "scenario", ENGINE_FULL, 0, 99)))
+                ),
+                List.of(new Vector2(0, -50), new Vector2(0, 50))
+        ));
+
+        GameSnapshot snapshot = tickUntilShipState(session, "blue-1", "sunk", 8);
+
+        assertEquals("sunk", findShip(snapshot, "blue-1").state());
+        assertEquals("active", findShip(snapshot, "red-1").state(), "A destroyer always beats a torpedo boat");
+    }
+
+    @Test
+    void fasterTorpedoBoatStillLosesSideRamAgainstDestroyer() {
+        GameSession session = new GameSession(new GameSetup(
+                "destroyer-side-ram-test",
+                new WorldMap(9002, List.of()),
+                List.of(
+                        new FleetSetup("red", List.of(ship("red-1", "red", 0, 0, Math.PI / 2, "scenario", ENGINE_FLANK, 0))),
+                        new FleetSetup("blue", List.of(ship("blue-1", "blue", 56, 0, 0, "scenario", 2, 0, 99, "destroyer")))
+                ),
+                List.of(new Vector2(0, 0), new Vector2(56, 0))
+        ));
+
+        GameSnapshot snapshot = tickUntilShipState(session, "red-1", "sunk", 24);
+
+        assertEquals("sunk", findShip(snapshot, "red-1").state());
+        assertEquals("active", findShip(snapshot, "blue-1").state());
+    }
+
+    @Test
     void offsetHeadOnRamCollisionGlancesWithoutSinkingShips() {
         GameSession session = new GameSession(new GameSetup(
                 "offset-head-on-ram-test",

@@ -102,13 +102,15 @@ final class Fleet {
         });
     }
 
-    /** Finite rounds take over existing hulls and never convert them. */
+    /** Finite rounds take over existing hulls; only a chosen destroyer converts a torpedo boat. */
     Optional<Vehicle> assignExistingVehicle(String player, String preferredType) {
         var current = assignedShip(player);
         if (current.isPresent()) return current;
         var available = activeShips().stream().filter(Vehicle::isBotControlled).toList();
         var selected = available.stream().filter(v -> v.vehicleType().equals(preferredType)).findFirst()
-                .or(() -> available.stream().filter(v -> v instanceof TorpedoBoat).findFirst());
+                .or(() -> available.stream().filter(v -> v instanceof TorpedoBoat).findFirst()
+                        // A player's destroyer takes over a torpedo boat's hull and position.
+                        .map(v -> Destroyer.TYPE.equals(preferredType) ? changeVehicleType(v, Destroyer.TYPE) : v));
         selected.ifPresent(v -> {
             v.controlledBy(player);
             v.nextFireTime(0);

@@ -38,7 +38,7 @@ public class CrewRecruitmentService {
         synchronized (this) {
             var snapshot = refresh();
             var roster = snapshot.ships().stream()
-                    .filter(s -> "active".equals(s.state()) && "torpedo-boat".equals(s.vehicleType())
+                    .filter(s -> "active".equals(s.state()) && Destroyer.isCrewShipType(s.vehicleType())
                             && players.isRegisteredPlayer(s.controlledBy()))
                     .map(s -> List.of(s.id(), s.teamId(), s.controlledBy(), crewNames(s.controlledBy())))
                     .toList();
@@ -59,7 +59,8 @@ public class CrewRecruitmentService {
                     String status = previous != null && previous.pending() ? previous.status()
                             : blocked ? "Wartezeit" : "Verfuegbar";
                     return new ShipOption(ship.id(), ship.teamId(), crewNames(ship.controlledBy()),
-                            status, !blocked && !pending);
+                            status, !blocked && !pending,
+                            Destroyer.TYPE.equals(ship.vehicleType()) ? "Zerstörer" : "Torpedoboot");
                 }).toList();
     }
 
@@ -139,7 +140,7 @@ public class CrewRecruitmentService {
             }
             if (request.pending()) {
                 var currentShip = snapshot.ships().stream().filter(ship -> contact.equals(ship.controlledBy())
-                        && "active".equals(ship.state()) && "torpedo-boat".equals(ship.vehicleType())).findFirst();
+                        && "active".equals(ship.state()) && Destroyer.isCrewShipType(ship.vehicleType())).findFirst();
                 if (currentShip.isPresent()) return request.withShip(currentShip.get().id(), contact);
             }
             return request;
@@ -151,7 +152,7 @@ public class CrewRecruitmentService {
     }
 
     private boolean eligible(VehicleSnapshot ship, Account account) {
-        return "active".equals(ship.state()) && "torpedo-boat".equals(ship.vehicleType())
+        return "active".equals(ship.state()) && Destroyer.isCrewShipType(ship.vehicleType())
                 && players.isRegisteredPlayer(ship.controlledBy())
                 && !account.id().equals(players.accountIdForPlayer(ship.controlledBy()));
     }
@@ -162,7 +163,7 @@ public class CrewRecruitmentService {
                 .collect(java.util.stream.Collectors.joining(", "));
     }
     private record RetryKey(String accountId, String recipientPlayerId) {}
-    public record ShipOption(String id, String team, String crew, String status, boolean available) {}
+    public record ShipOption(String id, String team, String crew, String status, boolean available, String kind) {}
     public record Request(String accountId, String shipId, String recipientPlayerId, String status, long expiresAt,
                           String id, String nickname, String alias, String crewId) {
         boolean pending() { return status.equals("Offen"); }

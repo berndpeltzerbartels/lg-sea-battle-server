@@ -471,8 +471,8 @@ public class SeaBattleClientController {
         if ("scout-plane".equals(vehicleType)) {
             return "scout-plane";
         }
-        if ("submarine".equals(vehicleType)) {
-            return "submarine";
+        if ("submarine".equals(vehicleType) || Destroyer.TYPE.equals(vehicleType)) {
+            return vehicleType;
         }
         return "torpedo-boat";
     }

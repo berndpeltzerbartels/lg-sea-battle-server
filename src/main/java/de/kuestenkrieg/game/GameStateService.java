@@ -250,10 +250,14 @@ public class GameStateService {
     }
 
     public GameSnapshot fireFlak(FlakFireRequest request, String shooterPlayerId) {
+        return fireFlak(request, shooterPlayerId, "flak");
+    }
+
+    public GameSnapshot fireFlak(FlakFireRequest request, String shooterPlayerId, String mount) {
         SessionView view;
         activateTeam(request.teamId());
         synchronized (this) {
-            session.applyFireFlak(request, shooterPlayerId);
+            session.applyFireFlak(request, shooterPlayerId, mount);
             view = captureSessionView();
         }
         publishModel(view);
@@ -265,10 +269,14 @@ public class GameStateService {
     }
 
     public GameSnapshot fireCannon(FlakFireRequest request, String shooterPlayerId) {
+        return fireCannon(request, shooterPlayerId, "cannon");
+    }
+
+    public GameSnapshot fireCannon(FlakFireRequest request, String shooterPlayerId, String mount) {
         SessionView view;
         activateTeam(request.teamId());
         synchronized (this) {
-            session.applyFireCannon(request, shooterPlayerId);
+            session.applyFireCannon(request, shooterPlayerId, mount);
             view = captureSessionView();
         }
         publishModel(view);

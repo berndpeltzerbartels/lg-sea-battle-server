@@ -69,9 +69,11 @@ public class SeaBattleLoginPage {
 
     @ModelData("vehicleHandbook")
     HandbookLink vehicleHandbook(@NullAllowed @LocalStorage("vehicleType") String vehicleType) {
-        boolean submarine = "submarine".equals(normalizeVehicleType(vehicleType));
+        String type = normalizeVehicleType(vehicleType);
+        boolean submarine = "submarine".equals(type);
         return new HandbookLink("/sea-battle/handbuch/" + (submarine ? "u-boot" : "torpedoboot") + "/index.html",
-                submarine ? "U-Boot kennenlernen" : "Torpedoboot kennenlernen");
+                submarine ? "U-Boot kennenlernen"
+                        : "destroyer".equals(type) ? "Zerstörer: Bedienung wie Torpedoboot" : "Torpedoboot kennenlernen");
     }
 
     public record HandbookLink(String href, String label) {}
@@ -170,6 +172,7 @@ public class SeaBattleLoginPage {
         }
         String target = switch (vehicleType) {
             case "submarine" -> "/app?vehicle=submarine";
+            case "destroyer" -> "/app?vehicle=destroyer";
             default -> "/app";
         };
         return new PageUrlResponse(target)
@@ -212,8 +215,8 @@ public class SeaBattleLoginPage {
     }
 
     private String normalizeVehicleType(String vehicleType) {
-        if ("submarine".equals(vehicleType)) {
-            return "submarine";
+        if ("submarine".equals(vehicleType) || "destroyer".equals(vehicleType)) {
+            return vehicleType;
         }
         return "torpedo-boat";
     }
@@ -283,7 +286,7 @@ public class SeaBattleLoginPage {
             String email,
 
             @Mandatory
-            @RegExpr("torpedo-boat|submarine")
+            @RegExpr("torpedo-boat|destroyer|submarine")
             String vehicleType
     ) {
     }

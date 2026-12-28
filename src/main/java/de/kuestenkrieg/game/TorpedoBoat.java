@@ -1,6 +1,6 @@
 package de.kuestenkrieg.game;
 
-public final class TorpedoBoat extends SurfaceVehicle {
+public sealed class TorpedoBoat extends SurfaceVehicle permits Destroyer {
   private double cannonYaw, cannonPitch;
   private BotSubmarineHunt.Search submarineSearch;
 

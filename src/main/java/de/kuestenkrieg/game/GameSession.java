@@ -397,7 +397,7 @@ public final class GameSession {
                 boolean sideThrower = release.lane() >= 2;
                 double side = release.lane() % 2 == 0 ? -1 : 1;
                 Vector2 position = ship.position().add(forward.scale(
-                                (sideThrower ? 0.1 : -4.35) * TORPEDO_BOAT_MODEL_SCALE
+                                (sideThrower ? 0.1 : HullProfile.of(ship).sternZ() - 0.15) * TORPEDO_BOAT_MODEL_SCALE
                                         + ship.speed() * (sideThrower ? 1.3 : 0.7)))
                         .add(right.scale(side * (sideThrower ? 24 : 0.225 * TORPEDO_BOAT_MODEL_SCALE)));
                 reload.readyAt[release.lane()] = nowSeconds + DEPTH_CHARGE_RELOAD;
@@ -652,6 +652,11 @@ public final class GameSession {
     }
 
     public synchronized void applyFireFlak(FlakFireRequest request, String shooterPlayerId) {
+        applyFireFlak(request, shooterPlayerId, "flak");
+    }
+
+    /** {@code mount} is the crew station of the firing gun: "flak", or a destroyer's "flak-aft" / "flak-mid". */
+    public synchronized void applyFireFlak(FlakFireRequest request, String shooterPlayerId, String mount) {
         Fleet fleet = fleets.get(request.teamId());
         if (mode == GameMode.BURN_DOWN && (!"running".equals(state) || fleet == null || fleet.assignedShip(request.playerId()).isEmpty())) return;
         if (fleet == null) {
@@ -664,15 +669,15 @@ public final class GameSession {
         if (ship == null) {
             return;
         }
-        if (ship.isScoutPlane() || !ship.id().equals(request.shipId()) || !canFireFlak(ship)) {
+        if (ship.isScoutPlane() || !ship.id().equals(request.shipId()) || !canFireFlak(ship, mount)) {
             return;
         }
         if (!hasShotVelocity(request)) {
             return;
         }
 
-        ship.flakAim(request.weaponYaw(), request.weaponPitch());
-        nextFlakFireTimeByShipId.put(ship.id(), nowSeconds + FLAK_FIRE_COOLDOWN_SECONDS);
+        if (!aimMount(ship, mount, request.weaponYaw(), request.weaponPitch())) return;
+        nextFlakFireTimeByShipId.put(gunKey(ship, mount), nowSeconds + FLAK_FIRE_COOLDOWN_SECONDS);
         flakProjectiles.add(new FlakProjectile(
                 "flak-" + nextFlakProjectileId++,
                 ship.teamId(),
@@ -693,6 +698,11 @@ public final class GameSession {
     }
 
     public synchronized void applyFireCannon(FlakFireRequest request, String shooterPlayerId) {
+        applyFireCannon(request, shooterPlayerId, "cannon");
+    }
+
+    /** {@code mount} is the crew station of the firing gun: "cannon", or a destroyer's "cannon-aft". */
+    public synchronized void applyFireCannon(FlakFireRequest request, String shooterPlayerId, String mount) {
         Fleet fleet = fleets.get(request.teamId());
         if (mode == GameMode.BURN_DOWN && (!"running".equals(state) || fleet == null || fleet.assignedShip(request.playerId()).isEmpty())) return;
         if (fleet == null) {
@@ -705,15 +715,15 @@ public final class GameSession {
         if (ship == null) {
             return;
         }
-        if (ship.isScoutPlane() || !ship.id().equals(request.shipId()) || !canFireCannon(ship)) {
+        if (ship.isScoutPlane() || !ship.id().equals(request.shipId()) || !canFireCannon(ship, mount)) {
             return;
         }
         if (!hasShotVelocity(request)) {
             return;
         }
 
-        ship.cannonAim(request.weaponYaw(), request.weaponPitch());
-        nextCannonFireTimeByShipId.put(ship.id(), nowSeconds + CANNON_FIRE_COOLDOWN_SECONDS);
+        if (!aimMount(ship, mount, request.weaponYaw(), request.weaponPitch())) return;
+        nextCannonFireTimeByShipId.put(gunKey(ship, mount), nowSeconds + CANNON_FIRE_COOLDOWN_SECONDS);
         flakProjectiles.add(new FlakProjectile(
                 "cannon-" + nextFlakProjectileId++,
                 ship.teamId(),
@@ -754,12 +764,26 @@ public final class GameSession {
         }
     }
 
-    private boolean canFireFlak(Vehicle ship) {
-        return ship.isOnSurface() && nowSeconds >= nextFlakFireTimeByShipId.getOrDefault(ship.id(), 0.0);
+    /** Each gun reloads on its own: the forward guns keep the ship id, a destroyer's extra guns add their station. */
+    private static String gunKey(Vehicle ship, String mount) {
+        return "flak".equals(mount) || "cannon".equals(mount) ? ship.id() : ship.id() + "#" + mount;
     }
 
-    private boolean canFireCannon(Vehicle ship) {
-        return nowSeconds >= nextCannonFireTimeByShipId.getOrDefault(ship.id(), 0.0);
+    /** Aims the gun at {@code mount}; false if this ship has no such gun. */
+    private static boolean aimMount(Vehicle ship, String mount, double yaw, double pitch) {
+        if ("flak".equals(mount)) ship.flakAim(yaw, pitch);
+        else if ("cannon".equals(mount)) ship.cannonAim(yaw, pitch);
+        else if (ship instanceof Destroyer destroyer && Destroyer.EXTRA_GUNS.contains(mount)) destroyer.extraGunAim(mount, yaw, pitch);
+        else return false;
+        return true;
+    }
+
+    private boolean canFireFlak(Vehicle ship, String mount) {
+        return ship.isOnSurface() && nowSeconds >= nextFlakFireTimeByShipId.getOrDefault(gunKey(ship, mount), 0.0);
+    }
+
+    private boolean canFireCannon(Vehicle ship, String mount) {
+        return nowSeconds >= nextCannonFireTimeByShipId.getOrDefault(gunKey(ship, mount), 0.0);
     }
 
     private boolean hasShotVelocity(FlakFireRequest request) {
@@ -779,10 +803,7 @@ public final class GameSession {
     public synchronized void aimCrewWeapon(String player, String team, String station, double yaw, double pitch) {
         Fleet fleet = fleets.get(team);
         if (fleet == null) return;
-        fleet.assignedShip(player).ifPresent(ship -> {
-            if (station.equals("flak")) ship.flakAim(yaw, pitch);
-            else ship.cannonAim(yaw, pitch);
-        });
+        fleet.assignedShip(player).ifPresent(ship -> aimMount(ship, station, yaw, pitch));
     }
 
     public synchronized void update(double deltaSeconds, RadarService radarService, NavigationService navigationService, WorldMap worldMap) {
@@ -1186,7 +1207,7 @@ public final class GameSession {
                 if (!"active".equals(left.state())) break;
                 Vehicle right = activeShips.get(j);
                 if (!"active".equals(right.state())) continue;
-                if (left.position().distanceTo(right.position()) > RAM_COLLISION_BROAD_PHASE_RADIUS) {
+                if (left.position().distanceTo(right.position()) > broadPhaseRadius(left, right)) {
                     continue;
                 }
 
@@ -1232,6 +1253,12 @@ public final class GameSession {
 
                 if (collisionSpeed < ramDamageMinClosingSpeed(left, right)) {
                     resolveGlancingRam(left, right);
+                    continue;
+                }
+
+                // A destroyer always wins against a torpedo boat; it only stops. Freighter against
+                // destroyer keeps the symmetric rules below.
+                if (resolveDestroyerOverTorpedoBoat(left, right)) {
                     continue;
                 }
 
@@ -1322,7 +1349,8 @@ public final class GameSession {
         if (!ramAtPeriscopeDepth(target) || !ramOnSurface(attacker)) {
             return false;
         }
-        for (double bowOffset : List.of(RAM_BOW_OFFSET, RAM_BOW_OFFSET - 1.15, RAM_BOW_OFFSET - 2.3)) {
+        double attackerBowZ = HullProfile.of(attacker).bowZ();
+        for (double bowOffset : List.of(attackerBowZ, attackerBowZ - 1.15, attackerBowZ - 2.3)) {
             Vector2 attackerBow = attacker.position()
                     .add(Vector2.fromHeading(attacker.heading()).scale(bowOffset * TORPEDO_BOAT_MODEL_SCALE));
             if (attackerBow.distanceTo(target.position()) <= SUBMARINE_PERISCOPE_RAM_RADIUS) {
@@ -1380,8 +1408,8 @@ public final class GameSession {
 
     private void preventNewBotHullOverlap(SurfaceVehicle left, SurfaceVehicle right, NavigationService navigation) {
         // A setup already containing overlapping hulls must still be able to move apart.
-        if (hullsOverlapAt(left.motionStartPosition, left.motionStartHeading,
-                right.motionStartPosition, right.motionStartHeading)) return;
+        if (hullsOverlapAt(left.motionStartPosition, left.motionStartHeading, HullProfile.of(left),
+                right.motionStartPosition, right.motionStartHeading, HullProfile.of(right))) return;
         Vector2 leftPosition = left.position(), rightPosition = right.position();
         Vector2 normal = leftPosition.subtract(rightPosition).normalized();
         double leftTravel = leftPosition.distanceTo(left.motionStartPosition);
@@ -1479,6 +1507,24 @@ public final class GameSession {
         }
     }
 
+    private boolean resolveDestroyerOverTorpedoBoat(Vehicle left, Vehicle right) {
+        if (left instanceof Destroyer && isPlainTorpedoBoat(right)) {
+            sinkShipByRam(right, left);
+            stopAfterRamImpact(left);
+            return true;
+        }
+        if (right instanceof Destroyer && isPlainTorpedoBoat(left)) {
+            sinkShipByRam(left, right);
+            stopAfterRamImpact(right);
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isPlainTorpedoBoat(Vehicle ship) {
+        return ship instanceof TorpedoBoat && !(ship instanceof Destroyer);
+    }
+
     private void resolveSideRamBySpeed(Vehicle left, Vehicle right) {
         double leftSpeed = Math.max(0, left.speed());
         double rightSpeed = Math.max(0, right.speed());
@@ -1559,13 +1605,20 @@ public final class GameSession {
                 : RAM_DAMAGE_MIN_CLOSING_SPEED;
     }
 
+    /** Two torpedo boats keep the former fixed radius; a longer hull reaches further. */
+    private static double broadPhaseRadius(Vehicle left, Vehicle right) {
+        return (HullProfile.of(left).broadPhaseHalfLength() + HullProfile.of(right).broadPhaseHalfLength())
+                * TORPEDO_BOAT_MODEL_SCALE;
+    }
+
     private RamImpact ramImpact(Vehicle attacker, Vehicle target) {
         if (attacker.speed() < 1.8) {
             return RamImpact.miss();
         }
 
         RamImpact bestImpact = RamImpact.miss();
-        for (double bowOffset : List.of(RAM_BOW_OFFSET, RAM_BOW_OFFSET - 1.15, RAM_BOW_OFFSET - 2.3)) {
+        double attackerBow = HullProfile.of(attacker).bowZ();
+        for (double bowOffset : List.of(attackerBow, attackerBow - 1.15, attackerBow - 2.3)) {
             RamImpact impact = ramImpactAt(attacker, target, bowOffset);
             if (impact.sideScore() > bestImpact.sideScore() || (impact.hits() && !bestImpact.hits())) {
                 bestImpact = impact;
@@ -1578,11 +1631,12 @@ public final class GameSession {
         Vector2 attackerBow = attacker.position()
                 .add(Vector2.fromHeading(attacker.heading()).scale(bowOffset * TORPEDO_BOAT_MODEL_SCALE));
         LocalHullPoint hit = localHullPoint(attackerBow, target);
-        if (!forwardInsideTorpedoBoatHull(hit.forward(), RAM_SIDE_MARGIN)) {
+        HullProfile hull = HullProfile.of(target);
+        if (!hull.forwardInside(hit.forward(), RAM_SIDE_MARGIN)) {
             return RamImpact.miss();
         }
 
-        double halfWidth = enemyHullHalfWidthAt(hit.forward());
+        double halfWidth = hull.halfWidthAt(hit.forward());
         if (Math.abs(hit.right()) > halfWidth + RAM_SIDE_MARGIN) {
             return RamImpact.miss();
         }
@@ -1590,13 +1644,13 @@ public final class GameSession {
         double relativeHeading = angularDistance(attacker.heading(), target.heading());
         double sideAngleError = Math.abs((Math.PI / 2) - Math.min(relativeHeading, Math.PI - relativeHeading));
         boolean sideAngle = sideAngleError <= RAM_SIDE_ANGLE_TOLERANCE;
-        boolean sideHit = hit.forward() >= RAM_SIDE_FORWARD_MIN
-                && hit.forward() <= RAM_SIDE_FORWARD_MAX
+        boolean sideHit = hit.forward() >= hull.ramSideForwardMin()
+                && hit.forward() <= hull.ramSideForwardMax()
                 && sideAngle;
-        boolean bowHit = hit.forward() > RAM_BOW_LENGTH - 1.15;
-        boolean cleanBowHit = hit.forward() > RAM_BOW_LENGTH - 0.78
+        boolean bowHit = hit.forward() > hull.bowZ() - 1.15;
+        boolean cleanBowHit = hit.forward() > hull.bowZ() - 0.78
                 && Math.abs(hit.right()) <= Math.max(0.16, halfWidth + RAM_SIDE_MARGIN * 0.22);
-        boolean sternHit = hit.forward() < RAM_STERN_LENGTH + 1.15
+        boolean sternHit = hit.forward() < hull.sternZ() + 1.15
                 && Math.abs(hit.right()) <= Math.max(0.18, halfWidth * 0.65);
         double sideScore = sideHit
                 ? (1 - sideAngleError / RAM_SIDE_ANGLE_TOLERANCE)
@@ -1611,34 +1665,23 @@ public final class GameSession {
                 || hullSamplePoints(right).stream().anyMatch(point -> pointInsideShipHull(point, left, RAM_SIDE_MARGIN));
     }
 
-    private boolean hullsOverlap(Vector2 position, double heading, Vehicle other) {
-        return hullSamplePoints(position, heading).stream().anyMatch(point -> pointInsideShipHull(point, other, RAM_SIDE_MARGIN))
-                || hullSamplePoints(other).stream().anyMatch(point -> pointInsideShipHull(point, position, heading, RAM_SIDE_MARGIN));
-    }
-
-    private boolean hullsOverlapAt(Vector2 left, double leftHeading, Vector2 right, double rightHeading) {
-        return hullSamplePoints(left, leftHeading).stream().anyMatch(point -> pointInsideShipHull(point, right, rightHeading, RAM_SIDE_MARGIN))
-                || hullSamplePoints(right, rightHeading).stream().anyMatch(point -> pointInsideShipHull(point, left, leftHeading, RAM_SIDE_MARGIN));
+    private boolean hullsOverlapAt(Vector2 left, double leftHeading, HullProfile leftHull,
+                                   Vector2 right, double rightHeading, HullProfile rightHull) {
+        return hullSamplePoints(left, leftHeading, leftHull).stream().anyMatch(point -> pointInsideShipHull(point, right, rightHeading, rightHull, RAM_SIDE_MARGIN))
+                || hullSamplePoints(right, rightHeading, rightHull).stream().anyMatch(point -> pointInsideShipHull(point, left, leftHeading, leftHull, RAM_SIDE_MARGIN));
     }
 
     private List<Vector2> hullSamplePoints(Vehicle ship) {
-        return hullSamplePoints(ship.position(), ship.heading());
+        return hullSamplePoints(ship.position(), ship.heading(), HullProfile.of(ship));
     }
 
-    private List<Vector2> hullSamplePoints(Vector2 position, double heading) {
-        double[] forwards = {
-                TORPEDO_BOAT_STERN_Z + 0.25,
-                -3.0,
-                -1.45,
-                0.2,
-                1.7,
-                TORPEDO_BOAT_BOW_Z - 0.25
-        };
+    private List<Vector2> hullSamplePoints(Vector2 position, double heading, HullProfile hull) {
+        double[] forwards = hull.sampleForwards();
         List<Vector2> points = new ArrayList<>(forwards.length * 3);
         Vector2 forwardVector = Vector2.fromHeading(heading);
         Vector2 rightVector = new Vector2(Math.cos(heading), -Math.sin(heading));
         for (double forward : forwards) {
-            double halfWidth = enemyHullHalfWidthAt(forward);
+            double halfWidth = hull.halfWidthAt(forward);
             points.add(position
                     .add(forwardVector.scale(forward * TORPEDO_BOAT_MODEL_SCALE)));
             points.add(position
@@ -1652,15 +1695,13 @@ public final class GameSession {
     }
 
     private boolean pointInsideShipHull(Vector2 point, Vehicle ship, double margin) {
-        LocalHullPoint hit = localHullPoint(point, ship);
-        return forwardInsideTorpedoBoatHull(hit.forward(), margin)
-                && Math.abs(hit.right()) <= enemyHullHalfWidthAt(hit.forward()) + margin;
+        return pointInsideShipHull(point, ship.position(), ship.heading(), HullProfile.of(ship), margin);
     }
 
-    private boolean pointInsideShipHull(Vector2 point, Vector2 position, double heading, double margin) {
+    private boolean pointInsideShipHull(Vector2 point, Vector2 position, double heading, HullProfile hull, double margin) {
         LocalHullPoint hit = localHullPoint(point, position, heading);
-        return forwardInsideTorpedoBoatHull(hit.forward(), margin)
-                && Math.abs(hit.right()) <= enemyHullHalfWidthAt(hit.forward()) + margin;
+        return hull.forwardInside(hit.forward(), margin)
+                && Math.abs(hit.right()) <= hull.halfWidthAt(hit.forward()) + margin;
     }
 
     private LocalHullPoint localHullPoint(Vector2 point, Vehicle ship) {
@@ -1678,34 +1719,6 @@ public final class GameSession {
 
     private double localShipY(double y, Vehicle ship, double scale) {
         return (y - ship.y()) / scale - TORPEDO_BOAT_MODEL_WATERLINE_Y;
-    }
-
-    private double enemyHullHalfWidthAt(double forward) {
-        return torpedoBoatHullTopHalfWidthAt(forward);
-    }
-
-    private boolean forwardInsideTorpedoBoatHull(double forward, double margin) {
-        return forward >= TORPEDO_BOAT_STERN_Z - margin && forward <= TORPEDO_BOAT_BOW_Z + margin;
-    }
-
-    private static final double[][] TORPEDO_BOAT_HULL_TOP_WIDTHS = {
-                {-4.2, 0.31},
-                {-3.45, 0.53},
-                {-2.25, 0.73},
-                {-1.1, 0.79},
-                {-0.22, 0.79},
-                {-0.04, 0.78},
-                {1.25, 0.67},
-                {2.42, 0.436},
-                {2.452, 0.4295},
-                {2.469, 0.4245},
-                {2.72, 0.35},
-                {3.18, 0.21},
-                {3.68, 0.01}
-    };
-
-    private double torpedoBoatHullTopHalfWidthAt(double forward) {
-        return interpolateSectionValue(TORPEDO_BOAT_HULL_TOP_WIDTHS, forward);
     }
 
     private record LocalHullPoint(double right, double forward) {
@@ -2119,53 +2132,32 @@ public final class GameSession {
 
     private boolean pointHitsShipHullAtCannonHeight(double x, double y, double z, Vehicle ship) {
         LocalHullPoint hit = localHullPoint(new Vector2(x, z), ship);
-        if (!forwardInsideTorpedoBoatHull(hit.forward(), CANNON_HULL_MARGIN)) {
+        HullProfile hull = HullProfile.of(ship);
+        if (!hull.forwardInside(hit.forward(), CANNON_HULL_MARGIN)) {
             return false;
         }
         double localY = localShipY(y, ship, TORPEDO_BOAT_MODEL_SCALE);
-        double deckHeight = torpedoBoatDeckY(hit.forward()) + CANNON_HULL_DECK_MARGIN;
+        double deckHeight = hull.deckYAt(hit.forward()) + CANNON_HULL_DECK_MARGIN;
         return localY >= CANNON_HULL_MIN_Y
                 && localY <= deckHeight
-                && Math.abs(hit.right()) <= enemyHullHalfWidthAt(hit.forward()) + CANNON_HULL_MARGIN;
+                && Math.abs(hit.right()) <= hull.halfWidthAt(hit.forward()) + CANNON_HULL_MARGIN;
     }
 
     private FlakShipHitArea shipFlakHitArea(double x, double y, double z, Vehicle ship) {
         LocalHullPoint hit = localHullPoint(new Vector2(x, z), ship);
         double localY = localShipY(y, ship, TORPEDO_BOAT_MODEL_SCALE);
         double absRight = Math.abs(hit.right());
-        if (localY >= 0.72 && localY <= 1.72 && hit.forward() >= 0.32 && hit.forward() <= 1.24 && absRight <= 0.62) {
-            return FlakShipHitArea.CRITICAL;
+        HullProfile hull = HullProfile.of(ship);
+        for (HullProfile.CriticalBox box : hull.flakCriticalBoxes()) {
+            if (box.contains(hit.forward(), localY, absRight)) return FlakShipHitArea.CRITICAL;
         }
-        if (localY >= 0.78 && localY <= 1.92 && hit.forward() >= -1.5 && hit.forward() <= 0.24 && absRight <= 0.26) {
-            return FlakShipHitArea.CRITICAL;
-        }
-        double deckClearance = torpedoBoatDeckY(hit.forward()) + 0.025;
+        double deckClearance = hull.deckYAt(hit.forward()) + 0.025;
         if (localY >= 0.1 && localY <= deckClearance
-                && forwardInsideTorpedoBoatHull(hit.forward(), FLAK_SHIP_HIT_MARGIN)
-                && absRight <= enemyHullHalfWidthAt(hit.forward()) + FLAK_SHIP_HIT_MARGIN) {
+                && hull.forwardInside(hit.forward(), FLAK_SHIP_HIT_MARGIN)
+                && absRight <= hull.halfWidthAt(hit.forward()) + FLAK_SHIP_HIT_MARGIN) {
             return FlakShipHitArea.SURFACE;
         }
         return FlakShipHitArea.MISS;
-    }
-
-    private double torpedoBoatDeckY(double forward) {
-        double[][] sections = {
-                {-4.2, 0.52},
-                {-3.45, 0.54},
-                {-2.25, 0.56},
-                {-1.1, 0.57},
-                {-0.22, 0.57},
-                {-0.04, 0.74},
-                {1.25, 0.74},
-                {2.42, 0.74},
-                {2.452, 0.74},
-                {2.469, 0.74},
-                {2.72, 0.736},
-                {3.18, 0.73},
-                {3.68, 0.73}
-        };
-
-        return interpolateSectionValue(sections, forward);
     }
 
     private double interpolateSectionValue(double[][] sections, double forward) {
@@ -2380,12 +2372,7 @@ public final class GameSession {
     }
 
     private boolean pointHitsShipHull(Vector2 point, Vehicle ship, double margin) {
-        LocalHullPoint hit = localHullPoint(point, ship);
-        if (!forwardInsideTorpedoBoatHull(hit.forward(), margin)) {
-            return false;
-        }
-
-        return Math.abs(hit.right()) <= enemyHullHalfWidthAt(hit.forward()) + margin;
+        return pointInsideShipHull(point, ship, margin);
     }
 
     private void sinkShip(Vehicle ship) {
@@ -2441,7 +2428,7 @@ public final class GameSession {
             if (previous == null || previous.lifeId() != current.lifeId()) previous = current;
             for (Wreck wreck : hazards) {
                 if (!"active".equals(target.state())) break;
-                if (!"torpedo-boat".equals(wreck.ship().vehicleType())) continue;
+                if (!(wreck.ship() instanceof TorpedoBoat)) continue;
                 double age = nowSeconds - wreck.sunkAt();
                 if (age < 0 || age-elapsed >= wreck.sinkSeconds()) continue;
                 double startAge=Math.max(0,age-elapsed);
@@ -2552,7 +2539,7 @@ public final class GameSession {
     private boolean spawnOverlapsWreck(Vehicle ship, Vector2 position, WorldMap worldMap) {
         HullPose spawn = new HullPose(ship, ship.lifeId() + 1, position.x(), 0, position.z(),
                 respawnHeading(ship, position, worldMap));
-        return wrecks.stream().filter(w -> "torpedo-boat".equals(w.ship().vehicleType()))
+        return wrecks.stream().filter(w -> w.ship() instanceof TorpedoBoat)
                 .anyMatch(w -> WreckPhysics.hits(w,nowSeconds-w.sunkAt(),spawn));
     }
 
@@ -2856,11 +2843,11 @@ public final class GameSession {
     }
 
     private double torpedoMuzzleForwardOffset(Vehicle ship) {
-        return ship.isSubmarine() ? 5.45 : 5.0;
+        return ship.isSubmarine() ? 5.45 : HullProfile.of(ship).torpedoMuzzleForward();
     }
 
     private double torpedoMuzzleSideOffset(Vehicle ship) {
-        return ship.isSubmarine() ? 0.24 : 0.56;
+        return ship.isSubmarine() ? 0.24 : HullProfile.of(ship).torpedoMuzzleSide();
     }
 
     Vector2 torpedoMuzzlePosition(Vehicle ship, double heading, int tubeSide) {

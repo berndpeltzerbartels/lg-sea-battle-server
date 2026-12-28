@@ -52,6 +52,20 @@ public abstract sealed class SurfaceVehicle extends Vehicle permits TorpedoBoat,
 
   protected void updateDepth(double seconds) {}
 
+  /** How quickly speed follows the engine order, per second. */
+  protected double speedResponse(boolean accelerating) {
+    return accelerating ? .45 : .42;
+  }
+
+  /** How quickly the turn follows the rudder, per second. */
+  protected double turnResponse() {
+    return 2;
+  }
+
+  protected double turnRateFactor() {
+    return 1;
+  }
+
   @Override
   void update(double seconds, NavigationService navigation, WorldMap world) {
     if (!"active".equals(state)) return;
@@ -63,12 +77,13 @@ public abstract sealed class SurfaceVehicle extends Vehicle permits TorpedoBoat,
     double target = MathSupport.clamp(EngineOrders.speedFor(engineOrder), -maxReverseSpeed(), maxSpeed());
     if (isFullySubmerged()) target = MathSupport.clamp(target, -6, 6);
     speed +=
-        (target - speed) * Math.min(1, seconds * (Math.abs(target) > Math.abs(speed) ? .45 : .42));
+        (target - speed) * Math.min(1, seconds * speedResponse(Math.abs(target) > Math.abs(speed)));
     double targetTurn =
         (rudderDegrees / 35.0)
             * (speed >= 0 ? .24 : -.16)
-            * MathSupport.clamp(Math.abs(speed) / 4.2, 0, 1);
-    turnVelocity += (targetTurn - turnVelocity) * Math.min(1, seconds * 2);
+            * MathSupport.clamp(Math.abs(speed) / 4.2, 0, 1)
+            * turnRateFactor();
+    turnVelocity += (targetTurn - turnVelocity) * Math.min(1, seconds * turnResponse());
     heading = MathSupport.normalizeAngle(heading + turnVelocity * seconds);
     position = position.add(Vector2.fromHeading(heading).scale(speed * seconds));
     if (navigation.isShipBlocked(position, heading, world)

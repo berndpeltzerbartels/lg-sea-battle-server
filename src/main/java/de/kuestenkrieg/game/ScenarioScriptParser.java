@@ -164,6 +164,7 @@ final class ScenarioScriptParser {
         String normalized = vehicleType.toLowerCase(Locale.ROOT);
         return switch (normalized) {
             case "ship", "boat", "boot", "torpedo-boat" -> VEHICLE_TORPEDO_BOAT;
+            case "destroyer", "zerstörer", "zerstoerer" -> Destroyer.TYPE;
             case "submarine", "u-boat", "uboat", "u-boot", "unterseeboot" -> VEHICLE_SUBMARINE;
             case "plane", "aircraft", "flieger", "flugzeug", "scout-plane" -> VEHICLE_SCOUT_PLANE;
             default -> throw new IllegalArgumentException("Unknown scenario vehicle: " + vehicleType);
@@ -183,6 +184,9 @@ final class ScenarioScriptParser {
     private static String vehiclePrefix(String vehicleType) {
         if (VEHICLE_SUBMARINE.equals(vehicleType)) {
             return "U";
+        }
+        if (Destroyer.TYPE.equals(vehicleType)) {
+            return "Z";
         }
         return VEHICLE_SCOUT_PLANE.equals(vehicleType) ? "F" : "S";
     }

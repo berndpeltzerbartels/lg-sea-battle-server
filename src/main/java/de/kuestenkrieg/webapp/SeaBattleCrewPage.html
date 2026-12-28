@@ -23,11 +23,11 @@
     <h1>Anheuern</h1>
     <a id="boarding" href="app?vehicle=torpedo-boat" m:if="ready">An Bord</a>
     <p class="decision" role="status" m:if="!empty(decisionNotice)">${decisionNotice}</p>
-    <p m:if="empty(ships)">Keine bemannten Torpedoboote verf&uuml;gbar.</p>
+    <p m:if="empty(ships)">Keine bemannten Torpedoboote oder Zerst&ouml;rer verf&uuml;gbar.</p>
     <table m:if="!empty(ships)">
-        <thead><tr><th>Schiff</th><th>Flotte</th><th>Besatzung</th><th>Status</th></tr></thead>
+        <thead><tr><th>Schiff</th><th>Typ</th><th>Flotte</th><th>Besatzung</th><th>Status</th></tr></thead>
         <tbody>
-            <tr m:repeat="ship:ships"><td>${ship.id}</td><td>${ship.team}</td><td>${ship.crew}</td><td>${ship.status}</td></tr>
+            <tr m:repeat="ship:ships"><td>${ship.id}</td><td>${ship.kind}</td><td>${ship.team}</td><td>${ship.crew}</td><td>${ship.status}</td></tr>
         </tbody>
     </table>
     <form m:binding="crew" m:if="!empty(availableShips)">
@@ -35,7 +35,7 @@
         <label for="shipId">Schiff</label>
         <select id="shipId" m:binding="shipId">
             <option value="">Schiff ausw&auml;hlen</option>
-            <option m:repeat="ship:availableShips" value="${ship.id}">${ship.id} - ${ship.team} - ${ship.crew}</option>
+            <option m:repeat="ship:availableShips" value="${ship.id}">${ship.id} - ${ship.kind} - ${ship.team} - ${ship.crew}</option>
         </select>
         <div class="message" m:message-for="shipId"></div>
         <button type="submit" m:action="request">Anfragen</button>

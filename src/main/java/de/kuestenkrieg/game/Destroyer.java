@@ -1,0 +1,93 @@
+package de.kuestenkrieg.game;
+
+import java.util.List;
+
+/**
+ * A larger crewed warship with the torpedo boat's handling and a longer hull (see
+ * HullProfile.DESTROYER). Besides the forward flak and forward cannon (the torpedo boat's
+ * "flak" and "cannon" stations) it carries three more guns, each its own crew station.
+ */
+public final class Destroyer extends TorpedoBoat {
+  public static final String TYPE = "destroyer";
+  /** Extra gun stations, in the order of {@link #extraGunAimsValue()}. */
+  public static final List<String> EXTRA_GUNS = List.of("cannon-aft", "flak-aft", "flak-mid");
+  private final double[] extraAims = new double[EXTRA_GUNS.size() * 2];
+
+  public Destroyer(String id, String team, Vector2 position, double heading, String controller) {
+    super(id, team, position, heading, controller);
+    // The crewed flak stands ahead of the bridge; facing aft it would point at the wheelhouse.
+    flakAim(0, 0);
+    for (String gun : EXTRA_GUNS) extraGunAim(gun, restYaw(gun), restPitch(gun));
+  }
+
+  @Override
+  public String vehicleType() {
+    return TYPE;
+  }
+
+  /** Heavier than a torpedo boat: the surfaced submarine's speeds (client: maxSubmarineForwardSpeed). */
+  @Override
+  protected double maxSpeed() {
+    return 13.5;
+  }
+
+  @Override
+  protected double maxReverseSpeed() {
+    return 4;
+  }
+
+  /** Heavy ship, same values as the client's destroyerHandling: about three times more sluggish. */
+  @Override
+  protected double speedResponse(boolean accelerating) {
+    return accelerating ? .15 : .14;
+  }
+
+  @Override
+  protected double turnResponse() {
+    return .8;
+  }
+
+  @Override
+  protected double turnRateFactor() {
+    return .78;
+  }
+
+  /** Torpedo boats and destroyers: surface warships that take a crew. */
+  public static boolean isCrewShipType(String vehicleType) {
+    return "torpedo-boat".equals(vehicleType) || TYPE.equals(vehicleType);
+  }
+
+  /**
+   * Where an idle gun points, never at the superstructure: the aft guns look astern, the forward
+   * guns ahead. The mid flak rests raised, ahead and slightly to starboard, clear of the forward
+   * funnel and the mast (client: destroyerMidFlakRest).
+   */
+  public static double restYaw(String station) {
+    if ("cannon-aft".equals(station) || "flak-aft".equals(station)) return Math.PI;
+    return "flak-mid".equals(station) ? 0.4 : 0;
+  }
+
+  /** Raised rest of the mid flak; flat for all other guns. */
+  public static double restPitch(String station) {
+    return "flak-mid".equals(station) ? 0.75 : 0;
+  }
+
+  void extraGunAim(String station, double yaw, double pitch) {
+    int index = EXTRA_GUNS.indexOf(station);
+    if (index < 0) throw new IllegalArgumentException("Unknown destroyer gun " + station);
+    extraAims[index * 2] = MathSupport.normalizeAngle(yaw);
+    extraAims[index * 2 + 1] = pitch;
+  }
+
+  void copyExtraGunAims(Destroyer other) {
+    System.arraycopy(other.extraAims, 0, extraAims, 0, extraAims.length);
+  }
+
+  /** Yaw and pitch of each extra gun, flat for the wire format. */
+  @Override
+  protected List<Double> extraGunAimsValue() {
+    Double[] values = new Double[extraAims.length];
+    for (int i = 0; i < values.length; i++) values[i] = MathSupport.round(extraAims[i]);
+    return List.of(values);
+  }
+}
