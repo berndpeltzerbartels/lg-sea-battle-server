@@ -18,18 +18,23 @@ public final class BotSubmarineHunt {
   public static final class Area {
     private Vector2 center;
     private double until;
+    private double foundAt;
 
     public Area(Vector2 center, double until) {
       this.center = center;
       this.until = until;
+      foundAt = until - DURATION;
     }
 
     public Vector2 center() { return center; }
     public double until() { return until; }
+    /** When the hunters last learned the boat's position: the first report or a fresh sonar contact. */
+    public double foundAt() { return foundAt; }
 
     private void renew(Vector2 confirmedPosition, double now) {
       center = confirmedPosition;
       until = now + DURATION;
+      foundAt = now;
     }
   }
 
@@ -50,7 +55,8 @@ public final class BotSubmarineHunt {
             || observer.y() + SubmarinePeriscopeGeometry.topAboveRoot(observer.y()) > 0);
   }
 
-  public record Detection(long lifeId, double until) {}
+  /** foundAt lets the hunted player's eye flash whenever the hunters learn the position again. */
+  public record Detection(long lifeId, double until, double foundAt) {}
 
   Map<String, Detection> detections(double now) {
     expire(now);
@@ -61,11 +67,12 @@ public final class BotSubmarineHunt {
           if (until > now)
             result.merge(
                 contact.target(),
-                new Detection(contact.life(), until),
+                new Detection(contact.life(), until, area.foundAt()),
                 (a, b) ->
-                    a.lifeId() > b.lifeId() || a.lifeId() == b.lifeId() && a.until() >= b.until()
-                        ? a
-                        : b);
+                    a.lifeId() != b.lifeId()
+                        ? a.lifeId() > b.lifeId() ? a : b
+                        : new Detection(a.lifeId(), Math.max(a.until(), b.until()),
+                            Math.max(a.foundAt(), b.foundAt())));
         });
     return Map.copyOf(result);
   }

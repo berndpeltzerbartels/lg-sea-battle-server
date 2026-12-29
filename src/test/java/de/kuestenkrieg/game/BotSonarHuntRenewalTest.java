@@ -54,6 +54,7 @@ class BotSonarHuntRenewalTest {
       assertEquals(80, search.area().until());
       assertTrue(s.snapshot().depthCharges().isEmpty(), "A steady signal must never cause a drop");
       assertEquals(80, s.snapshot().submarineDetections().get("enemy").until(), "Eye follows the renewed hunt deadline");
+      assertEquals(20, s.snapshot().submarineDetections().get("enemy").foundAt(), "Eye flashes: position found again");
     }
   }
 
@@ -65,6 +66,7 @@ class BotSonarHuntRenewalTest {
     checkAfter(s, 20);
     assertEquals(60, search.area().until());
     assertEquals(new Vector2(100, 0), search.area().center(), "Do not follow an unobserved target");
+    assertEquals(0, s.snapshot().submarineDetections().get("enemy").foundAt(), "No flash without a new position");
     assertTrue(s.snapshot().depthCharges().isEmpty(), "Signal loss is not a weakening positive echo");
     checkAfter(s, 41);
     assertNull(vehicle(s, "detector").submarineSearch(), "Only friends remain: let the hunt expire");

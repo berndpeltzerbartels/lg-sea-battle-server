@@ -103,8 +103,9 @@ public final class StandardBotTargetSelection implements BotTargetSelection {
                 id,
                 notice,
                 (a, b) ->
-                    a.lifeId() > b.lifeId() || a.lifeId() == b.lifeId() && a.until() >= b.until()
-                        ? a
-                        : b));
+                    a.lifeId() != b.lifeId()
+                        ? a.lifeId() > b.lifeId() ? a : b
+                        : new BotSubmarineHunt.Detection(a.lifeId(), Math.max(a.until(), b.until()),
+                            Math.max(a.foundAt(), b.foundAt()))));
   }
 }
