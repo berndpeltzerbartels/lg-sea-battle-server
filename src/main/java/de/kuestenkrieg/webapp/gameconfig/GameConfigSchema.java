@@ -203,6 +203,13 @@ class GameConfigSchema {
         ddl.sql("delete from game_config_parameters where id in ('SUBMARINE_BOT.PERISCOPE_AIM_ERROR_ANGLE','SUBMARINE_BOT.PERISCOPE_TORPEDO_CLIMB_ANGLE')");
     }
 
+    @Change("015-seed-magnetic-pistol")
+    void seedMagneticPistol(DDL ddl) {
+        insertDefault(ddl, GameConfigParameterGroup.SUBMARINE_BOT, "MAGNETIC_PISTOL_PROBABILITY", NUMBER, "1.0",
+                "Zündwahrscheinlichkeit des Magnetzünders (alle Schützen)",
+                "Gilt für Spieler und Bots: Läuft ein flacher Torpedo über ein U-Boot auf Sehrohrtiefe hinweg, löst der Magnetzünder mit dieser Wahrscheinlichkeit aus und versenkt es. Tief getauchte U-Boote bleiben sicher. 100 bedeutet, der Zünder versagt nie.");
+    }
+
     private void insertDefault(DDL ddl, String name, GameConfigParameterType type, String value,
                                String title, String description) {
         insertDefault(ddl, GameConfigParameterGroup.TORPEDO_BOAT_BOT, name, type, value, title, description);

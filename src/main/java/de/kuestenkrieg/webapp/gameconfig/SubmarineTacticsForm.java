@@ -15,7 +15,8 @@ record SubmarineTacticsForm(
         Double attackMaxRange,
         Double aimTolerance,
         Double aircraftMemorySeconds,
-        Double underwaterContactRange) {
+        Double underwaterContactRange,
+        Double magneticPistolPercent) {
     static SubmarineTacticsForm fromParameters(List<GameConfigParameter> parameters) {
         var values = parameters.stream().filter(p -> p.group() == GameConfigParameterGroup.SUBMARINE_BOT)
                 .collect(Collectors.toMap(GameConfigParameter::name, GameConfigParameter::value));
@@ -29,9 +30,12 @@ record SubmarineTacticsForm(
                 GameConfigForm.meters(GameConfigForm.number(values.get("ATTACK_MAX_RANGE"))),
                 GameConfigForm.degrees(GameConfigForm.number(values.get("AIM_TOLERANCE"))),
                 GameConfigForm.number(values.get("AIRCRAFT_MEMORY_SECONDS")),
-                GameConfigForm.meters(GameConfigForm.number(values.get("UNDERWATER_CONTACT_RANGE"))));
+                GameConfigForm.meters(GameConfigForm.number(values.get("UNDERWATER_CONTACT_RANGE"))),
+                percent(GameConfigForm.number(values.get("MAGNETIC_PISTOL_PROBABILITY"))));
     }
-    boolean complete() { return diveRange != null && deepRange != null && safeRange != null && shotAscentRange != null && surfaceRange != null && attackMinRange != null && attackMaxRange != null && aimTolerance != null && aircraftMemorySeconds != null && underwaterContactRange != null; }
+    private static Double percent(Double fraction) { return fraction == null ? null : fraction * 100;
+    }
+    boolean complete() { return diveRange != null && deepRange != null && safeRange != null && shotAscentRange != null && surfaceRange != null && attackMinRange != null && attackMaxRange != null && aimTolerance != null && aircraftMemorySeconds != null && underwaterContactRange != null && magneticPistolPercent != null; }
     List<GameConfigParameter> applyTo(List<GameConfigParameter> parameters) {
         Map<String,String> values = Map.ofEntries(
                 Map.entry("DIVE_RANGE", Double.toString(diveRange / 20)),
@@ -43,7 +47,8 @@ record SubmarineTacticsForm(
                 Map.entry("ATTACK_MAX_RANGE", Double.toString(attackMaxRange / 20)),
                 Map.entry("AIM_TOLERANCE", Double.toString(Math.toRadians(aimTolerance))),
                 Map.entry("AIRCRAFT_MEMORY_SECONDS", aircraftMemorySeconds.toString()),
-                Map.entry("UNDERWATER_CONTACT_RANGE", Double.toString(underwaterContactRange / 20)));
+                Map.entry("UNDERWATER_CONTACT_RANGE", Double.toString(underwaterContactRange / 20)),
+                Map.entry("MAGNETIC_PISTOL_PROBABILITY", Double.toString(magneticPistolPercent / 100)));
         return parameters.stream().map(p -> p.group() == GameConfigParameterGroup.SUBMARINE_BOT && values.containsKey(p.name())
                 ? new GameConfigParameter(p.id(), p.group(), p.type(), p.name(), p.title(), p.description(), values.get(p.name())) : p).toList();
     }

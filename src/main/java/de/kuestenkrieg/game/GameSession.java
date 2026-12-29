@@ -1780,7 +1780,51 @@ public final class GameSession {
                         torpedo.hit();
                         recordTorpedoImpact(torpedo, "ship-hit", ship.id());
                     });
+            if (!"running".equals(torpedo.state()) || torpedo.y() < -1) continue;
+            // Magnetic pistol: a flat torpedo running over a submarine at periscope depth detonates above it.
+            // Only active submarines near the track are looked at, so ordinary rounds pay almost nothing.
+            allShips().stream()
+                    .filter(Vehicle::isSubmarine)
+                    .filter(ship -> "active".equals(ship.state()))
+                    .filter(ship -> !ship.id().equals(torpedo.shipId()))
+                    .filter(ship -> magneticPistolFires(torpedo, ship))
+                    .findFirst()
+                    .ifPresent(ship -> {
+                        sinkShip(ship, shooterController(torpedo.shipId()));
+                        sinkPointBlankSubmarineShooter(torpedo);
+                        torpedo.hit();
+                        recordTorpedoImpact(torpedo, "ship-hit", ship.id());
+                    });
         }
+    }
+
+    /** Half width of the hull footprint in model units plus the reach of the magnetic field. */
+    private static final double MAGNETIC_PISTOL_HALF_WIDTH = .62 + .4;
+    private static final double MAGNETIC_PISTOL_HALF_LENGTH = 5.02;
+
+    boolean magneticPistolFires(Torpedo torpedo, Vehicle submarine) {
+        // Deep boats are out of reach; surfaced and emerging boats are left to the hull hit above.
+        if (submarine.y() < -1.87 * TORPEDO_BOAT_MODEL_SCALE) return false;
+        if (submarine.position().distanceTo(torpedo.position()) > TORPEDO_BROAD_PHASE_RADIUS * TORPEDO_BOAT_MODEL_SCALE
+                && submarine.position().distanceTo(torpedo.previousPosition()) > TORPEDO_BROAD_PHASE_RADIUS * TORPEDO_BOAT_MODEL_SCALE) {
+            return false;
+        }
+        double segmentLength = torpedo.previousPosition().distanceTo(torpedo.position());
+        int samples = Math.max(1, (int) Math.ceil(segmentLength / TORPEDO_SWEEP_STEP));
+        boolean over = false;
+        for (int index = 0; index <= samples && !over; index += 1) {
+            double t = (double) index / samples;
+            LocalHullPoint p = localHullPoint(new Vector2(
+                    torpedo.previousPosition().x() + (torpedo.position().x() - torpedo.previousPosition().x()) * t,
+                    torpedo.previousPosition().z() + (torpedo.position().z() - torpedo.previousPosition().z()) * t), submarine);
+            over = Math.abs(p.right()) <= MAGNETIC_PISTOL_HALF_WIDTH && Math.abs(p.forward()) <= MAGNETIC_PISTOL_HALF_LENGTH;
+        }
+        if (!over) return false;
+        double probability = runtimeConfig.submarineBot().magneticPistolProbability();
+        if (probability >= 1) return true;
+        if (probability <= 0) return false;
+        // One fixed outcome per torpedo and boat: a dud stays a dud for the rest of the pass.
+        return new SplittableRandom(31L * torpedo.id().hashCode() + submarine.id().hashCode()).nextDouble() < probability;
     }
 
     boolean torpedoCanDamageShip(Torpedo torpedo, Vehicle target) {

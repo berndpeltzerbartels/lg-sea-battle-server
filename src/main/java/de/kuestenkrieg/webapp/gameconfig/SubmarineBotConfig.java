@@ -15,10 +15,17 @@ public record SubmarineBotConfig(BotCombatConfig combat,
         double attackMaxRange,
         double aimTolerance,
         double aircraftMemorySeconds,
-        double underwaterContactRange) {
+        double underwaterContactRange,
+        double magneticPistolProbability) {
     public SubmarineBotConfig { Objects.requireNonNull(combat); }
     public static SubmarineBotConfig defaults() {
-        return new SubmarineBotConfig(BotCombatConfig.defaults().withAimErrorAngle(0), 500, 130, 220, 180, 650, 250, 400, 0.002617993877991494, 10, 849.555);
+        return new SubmarineBotConfig(BotCombatConfig.defaults().withAimErrorAngle(0), 500, 130, 220, 180, 650, 250, 400, 0.002617993877991494, 10, 849.555, MAGNETIC_PISTOL_DEFAULT);
+    }
+    /** Chance that a flat torpedo passing over a submarine at periscope depth detonates; for every shooter. */
+    static final double MAGNETIC_PISTOL_DEFAULT = 1.0;
+    public SubmarineBotConfig withMagneticPistolProbability(double probability) {
+        return new SubmarineBotConfig(combat, diveRange, deepRange, safeRange, shotAscentRange, surfaceRange,
+                attackMinRange, attackMaxRange, aimTolerance, aircraftMemorySeconds, underwaterContactRange, probability);
     }
     static SubmarineBotConfig fromParameters(List<GameConfigParameter> parameters) {
         var values = new GameConfigValues(parameters, GameConfigParameterGroup.SUBMARINE_BOT);
@@ -32,6 +39,7 @@ public record SubmarineBotConfig(BotCombatConfig combat,
                 values.number("ATTACK_MAX_RANGE", DISTANCE),
                 values.number("AIM_TOLERANCE", ANGLE),
                 values.number("AIRCRAFT_MEMORY_SECONDS", SECONDS),
-                values.number("UNDERWATER_CONTACT_RANGE", DISTANCE));
+                values.number("UNDERWATER_CONTACT_RANGE", DISTANCE),
+                values.number("MAGNETIC_PISTOL_PROBABILITY", NUMBER));
     }
 }

@@ -550,6 +550,10 @@
                     <p class="description">${submarineParameters['UNDERWATER_CONTACT_RANGE'].description}</p><span class="unit">Meter</span>
                     <input id="subUnderwaterContactRange" type="number" step="any" min="0" m:binding="subUnderwaterContactRange" m:error-class="error" required>
                     <div class="error" m:message-for="subUnderwaterContactRange"></div></div>
+                <div class="field"><label for="subMagneticPistolPercent">${submarineParameters['MAGNETIC_PISTOL_PROBABILITY'].title}</label>
+                    <p class="description">${submarineParameters['MAGNETIC_PISTOL_PROBABILITY'].description}</p><span class="unit">Prozent</span>
+                    <input id="subMagneticPistolPercent" type="number" step="any" min="0" max="100" m:binding="subMagneticPistolPercent" m:error-class="error" required>
+                    <div class="error" m:message-for="subMagneticPistolPercent"></div></div>
             </div></fieldset>
 </details>
         <div class="actions">
