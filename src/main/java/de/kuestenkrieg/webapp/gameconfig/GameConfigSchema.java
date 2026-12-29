@@ -191,6 +191,9 @@ class GameConfigSchema {
         insertDefault(ddl, GameConfigParameterGroup.SUBMARINE_BOT, "PERISCOPE_AIM_ERROR_ANGLE", ANGLE, "0.3490658503988659",
                 "Zielungenauigkeit gegen U-Boote auf Sehrohrtiefe",
                 "Maximale absichtliche Zielabweichung, wenn ein U-Boot-Bot einen Torpedo auf Sehrohrtiefe gegen ein U-Boot auf Sehrohrtiefe schießt. Größer als die normale Zielungenauigkeit, damit solche Treffer selten bleiben. Auf kurze Entfernung trifft der lange Rumpf trotzdem oft: Mit der Vorgabe von 20 Grad trifft etwa jeder zweite Schuss auf 120 Meter. 0 bedeutet präzises Zielen.");
+        insertDefault(ddl, GameConfigParameterGroup.SUBMARINE_BOT, "PERISCOPE_TORPEDO_CLIMB_ANGLE", ANGLE, "0.17453292519943295",
+                "Steigwinkel des Torpedos auf Sehrohrtiefe (alle U-Boote)",
+                "Gilt für Spieler und Bots: Ein mit Shift+Leertaste aus der Tiefe geschossener Torpedo steigt in diesem Winkel auf Sehrohrtiefe. Je flacher, desto mehr Abstand braucht man zum Ziel; liegt es zu nah, läuft der Torpedo noch steigend darunter durch.");
     }
 
     private void insertDefault(DDL ddl, String name, GameConfigParameterType type, String value,

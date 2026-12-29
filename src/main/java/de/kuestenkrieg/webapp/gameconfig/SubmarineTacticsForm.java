@@ -16,7 +16,8 @@ record SubmarineTacticsForm(
         Double aimTolerance,
         Double aircraftMemorySeconds,
         Double underwaterContactRange,
-        Double periscopeAimErrorAngle) {
+        Double periscopeAimErrorAngle,
+        Double periscopeTorpedoClimbAngle) {
     static SubmarineTacticsForm fromParameters(List<GameConfigParameter> parameters) {
         var values = parameters.stream().filter(p -> p.group() == GameConfigParameterGroup.SUBMARINE_BOT)
                 .collect(Collectors.toMap(GameConfigParameter::name, GameConfigParameter::value));
@@ -31,9 +32,10 @@ record SubmarineTacticsForm(
                 GameConfigForm.degrees(GameConfigForm.number(values.get("AIM_TOLERANCE"))),
                 GameConfigForm.number(values.get("AIRCRAFT_MEMORY_SECONDS")),
                 GameConfigForm.meters(GameConfigForm.number(values.get("UNDERWATER_CONTACT_RANGE"))),
-                GameConfigForm.degrees(GameConfigForm.number(values.get("PERISCOPE_AIM_ERROR_ANGLE"))));
+                GameConfigForm.degrees(GameConfigForm.number(values.get("PERISCOPE_AIM_ERROR_ANGLE"))),
+                GameConfigForm.degrees(GameConfigForm.number(values.get("PERISCOPE_TORPEDO_CLIMB_ANGLE"))));
     }
-    boolean complete() { return diveRange != null && deepRange != null && safeRange != null && shotAscentRange != null && surfaceRange != null && attackMinRange != null && attackMaxRange != null && aimTolerance != null && aircraftMemorySeconds != null && underwaterContactRange != null && periscopeAimErrorAngle != null; }
+    boolean complete() { return diveRange != null && deepRange != null && safeRange != null && shotAscentRange != null && surfaceRange != null && attackMinRange != null && attackMaxRange != null && aimTolerance != null && aircraftMemorySeconds != null && underwaterContactRange != null && periscopeAimErrorAngle != null && periscopeTorpedoClimbAngle != null; }
     List<GameConfigParameter> applyTo(List<GameConfigParameter> parameters) {
         Map<String,String> values = Map.ofEntries(
                 Map.entry("DIVE_RANGE", Double.toString(diveRange / 20)),
@@ -46,7 +48,8 @@ record SubmarineTacticsForm(
                 Map.entry("AIM_TOLERANCE", Double.toString(Math.toRadians(aimTolerance))),
                 Map.entry("AIRCRAFT_MEMORY_SECONDS", aircraftMemorySeconds.toString()),
                 Map.entry("UNDERWATER_CONTACT_RANGE", Double.toString(underwaterContactRange / 20)),
-                Map.entry("PERISCOPE_AIM_ERROR_ANGLE", Double.toString(Math.toRadians(periscopeAimErrorAngle))));
+                Map.entry("PERISCOPE_AIM_ERROR_ANGLE", Double.toString(Math.toRadians(periscopeAimErrorAngle))),
+                Map.entry("PERISCOPE_TORPEDO_CLIMB_ANGLE", Double.toString(Math.toRadians(periscopeTorpedoClimbAngle))));
         return parameters.stream().map(p -> p.group() == GameConfigParameterGroup.SUBMARINE_BOT && values.containsKey(p.name())
                 ? new GameConfigParameter(p.id(), p.group(), p.type(), p.name(), p.title(), p.description(), values.get(p.name())) : p).toList();
     }

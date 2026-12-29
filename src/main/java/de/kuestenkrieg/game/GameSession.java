@@ -2866,6 +2866,10 @@ public final class GameSession {
         if (underwater) {
             torpedo = Torpedo.submerged(torpedo.id(), ship.teamId(), ship.id(), muzzlePosition, heading,
                     torpedo.speed(), nowSeconds, RadarService.TORPEDO_RANGE, tubeSide, launchY);
+            // From a deep boat the periscope-depth torpedo leaves the tube at the boat's depth and climbs.
+            if (runDepth == TorpedoRunDepth.DEEP && launchY < TORPEDO_DEEP_RUN_Y)
+                torpedo.climbTo(TORPEDO_DEEP_RUN_Y,
+                        torpedo.speed() * Math.tan(runtimeConfig.submarineBot().periscopeTorpedoClimbAngle()));
         }
         torpedoes.add(torpedo);
         return true;
