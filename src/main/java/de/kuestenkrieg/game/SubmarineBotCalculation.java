@@ -70,6 +70,9 @@ public final class SubmarineBotCalculation implements VehicleBotCalculation<Subm
       if (distance <= config.combat().approachSlowRange()) return ENGINE_HALF;
       return distance <= BotNavigation.RADAR_RING ? ENGINE_TWO_THIRDS : ENGINE_FULL;
     }
+    if (target.isAtPeriscopeDepth()) {
+      return ENGINE_FULL;
+    }
     double absoluteBearing = Math.abs(targetBearing);
     if (distance < config.combat().ramRange()) {
       return absoluteBearing <= Math.toRadians(30) ? ENGINE_HALF : ENGINE_FULL;
@@ -162,17 +165,10 @@ public final class SubmarineBotCalculation implements VehicleBotCalculation<Subm
       state.lastAircraftPosition = aircraft == null ? null : aircraft.position();
       state.aircraftMemoryUntil = now + config.aircraftMemorySeconds();
     }
-    // An enemy submarine at periscope depth is a target for deep-set torpedoes, not a threat to flee.
-    Vehicle periscopeTarget =
-        contacts.stream()
-            .filter(other -> !other.teamId().equals(submarine.teamId()))
-            .filter(other -> "active".equals(other.state()) && other.isAtPeriscopeDepth())
-            .min(java.util.Comparator.comparingDouble(other -> submarine.position().distanceTo(other.position())))
-            .orElse(null);
     Vehicle nearest =
         contacts.stream()
             .filter(other -> !other.teamId().equals(submarine.teamId()))
-            .filter(other -> "active".equals(other.state()) && !other.isScoutPlane() && !other.isAtPeriscopeDepth())
+            .filter(other -> "active".equals(other.state()) && !other.isScoutPlane())
             .filter(
                 other ->
                     !submarine.isFullySubmerged()
@@ -224,10 +220,6 @@ public final class SubmarineBotCalculation implements VehicleBotCalculation<Subm
       state.divePhase = "periscope";
     } else if (distance > config.surfaceRange()) {
       surface(state);
-    }
-    if (periscopeTarget != null && "surface".equals(state.divePhase)
-        && submarine.position().distanceTo(periscopeTarget.position()) <= config.diveRange()) {
-      state.divePhase = "periscope";
     }
     submarine.botDepth(state.divePhase);
     return "submerged".equals(state.divePhase) ? threatPosition : null;

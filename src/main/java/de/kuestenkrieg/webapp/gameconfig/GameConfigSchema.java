@@ -186,6 +186,8 @@ class GameConfigSchema {
         ddl.sql("delete from game_config_parameters where id='SUBMARINE_BOT.PERISCOPE_AIM_ERROR_ANGLE'");
     }
 
+    // Change 013 belonged to the periscope-depth torpedo (archived on archive/periscope-torpedo). It stays
+    // unchanged because databases have already run it; change 014 removes its parameters again.
     @Change("013-seed-periscope-torpedo")
     void seedPeriscopeTorpedo(DDL ddl) {
         insertDefault(ddl, GameConfigParameterGroup.SUBMARINE_BOT, "PERISCOPE_AIM_ERROR_ANGLE", ANGLE, "0.3490658503988659",
@@ -194,6 +196,11 @@ class GameConfigSchema {
         insertDefault(ddl, GameConfigParameterGroup.SUBMARINE_BOT, "PERISCOPE_TORPEDO_CLIMB_ANGLE", ANGLE, "0.17453292519943295",
                 "Steigwinkel des Torpedos auf Sehrohrtiefe (alle U-Boote)",
                 "Gilt für Spieler und Bots: Ein mit Shift+Leertaste aus der Tiefe geschossener Torpedo steigt in diesem Winkel auf Sehrohrtiefe. Je flacher, desto mehr Abstand braucht man zum Ziel; liegt es zu nah, läuft der Torpedo noch steigend darunter durch.");
+    }
+
+    @Change("014-remove-periscope-torpedo")
+    void removePeriscopeTorpedo(DDL ddl) {
+        ddl.sql("delete from game_config_parameters where id in ('SUBMARINE_BOT.PERISCOPE_AIM_ERROR_ANGLE','SUBMARINE_BOT.PERISCOPE_TORPEDO_CLIMB_ANGLE')");
     }
 
     private void insertDefault(DDL ddl, String name, GameConfigParameterType type, String value,

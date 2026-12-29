@@ -85,7 +85,7 @@ final class WaterBotNavigation {
     BotNavigation plan = vehicle.botNavigation;
     Vehicle contact = goal.kind() == BotGoal.Kind.ENEMY ? goal.target() : null;
     BotCombatConfig config = session.botCombatConfig(vehicle);
-    BotTorpedoAim aim = contact == null || !GameSession.botMayTorpedo(vehicle, contact)
+    BotTorpedoAim aim = contact == null || contact.isAtPeriscopeDepth()
         ? null : BotTorpedoAim.forTarget(vehicle, contact, config.fireMaxRange(), session.botAimErrorAngle(vehicle, contact));
     boolean routeUpdated = intent.routeUpdated();
     if (routeUpdated) {
@@ -504,7 +504,7 @@ final class WaterBotNavigation {
             && distance <= config.fireMaxRange()
             && Math.abs(targetBearing) <= config.fireArc();
     if (!SCOUT_PLANE_EXPERIMENT_PEACEFUL_BOTS
-        && GameSession.botMayTorpedo(vehicle, target)
+        && !target.isAtPeriscopeDepth()
         && (closeInFront || aimedShot)) {
       session.fireTorpedoAtTarget(
           vehicle,

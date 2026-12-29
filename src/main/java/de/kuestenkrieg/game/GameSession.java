@@ -199,16 +199,8 @@ public final class GameSession {
     }
 
     double botAimErrorAngle(Vehicle vehicle, Vehicle target) {
-        if (!vehicle.isBotControlled() || !(vehicle instanceof SurfaceVehicle surface)) return 0;
-        double maximum = vehicle.isSubmarine() && target.isAtPeriscopeDepth()
-                ? runtimeConfig.submarineBot().periscopeAimErrorAngle()
-                : botCombatConfig(vehicle).aimErrorAngle();
-        return surface.botAimError.angle(surface, target, maximum);
-    }
-
-    /** Only submarine bots attack a submarine at periscope depth with torpedoes (set deep). */
-    static boolean botMayTorpedo(Vehicle shooter, Vehicle target) {
-        return !target.isAtPeriscopeDepth() || shooter.isSubmarine();
+        return vehicle.isBotControlled() && vehicle instanceof SurfaceVehicle surface
+                ? surface.botAimError.angle(surface, target, botCombatConfig(vehicle).aimErrorAngle()) : 0;
     }
 
     private double underwaterBotRange(Vehicle observer) {
@@ -594,9 +586,7 @@ public final class GameSession {
         if (ship.isScoutPlane()) {
             return;
         }
-        // Only submarines set a running depth; surface ships always fire flat, whatever a client sends.
-        TorpedoRunDepth runDepth = ship.isSubmarine() ? TorpedoRunDepth.from(request.runDepth()) : TorpedoRunDepth.FLAT;
-        fireTorpedo(ship, 2.4, 0, request.tubeSide(), null, runDepth);
+        fireTorpedo(ship, 2.4, 0, request.tubeSide());
     }
 
     public synchronized GameSnapshot dropBomb(BombDropRequest request) {
@@ -1777,46 +1767,20 @@ public final class GameSession {
                 continue;
             }
 
-            Vehicle hitShip = null;
-            for (Vehicle ship : allShips()) {
-                if (!"active".equals(ship.state()) || ship.isScoutPlane() || ship.id().equals(torpedo.shipId())) continue;
-                if (torpedoCanDamageShip(torpedo, ship) && torpedoHitsShip(torpedo, ship)) {
-                    hitShip = ship;
-                    break;
-                }
-                recordTorpedoPassIfCrossing(torpedo, ship);
-            }
-            if (hitShip != null) {
-                sinkShip(hitShip, shooterController(torpedo.shipId()));
-                sinkPointBlankSubmarineShooter(torpedo);
-                torpedo.hit();
-                recordTorpedoImpact(torpedo, "ship-hit", hitShip.id());
-            }
+            allShips().stream()
+                    .filter(ship -> "active".equals(ship.state()))
+                    .filter(ship -> !ship.isScoutPlane())
+                    .filter(ship -> !ship.id().equals(torpedo.shipId()))
+                    .filter(ship -> torpedoCanDamageShip(torpedo, ship))
+                    .filter(ship -> torpedoHitsShip(torpedo, ship))
+                    .findFirst()
+                    .ifPresent(ship -> {
+                        sinkShip(ship, shooterController(torpedo.shipId()));
+                        sinkPointBlankSubmarineShooter(torpedo);
+                        torpedo.hit();
+                        recordTorpedoImpact(torpedo, "ship-hit", ship.id());
+                    });
         }
-    }
-
-    /**
-     * A torpedo that crosses a hull at the wrong depth runs on. Shooter and target learn it once
-     * ("passed-under" / "passed-over"), so a miss through the depth setting is visible in the game.
-     */
-    private void recordTorpedoPassIfCrossing(Torpedo torpedo, Vehicle ship) {
-        if (torpedo.hasPassed(ship.id()) || !torpedoCrossesHullOutline(torpedo, ship)) return;
-        torpedo.markPassed(ship.id());
-        double hullY = ship.isSubmarine() ? ship.y() + .2 * TORPEDO_BOAT_MODEL_SCALE : 0;
-        recordTorpedoImpact(torpedo, torpedo.y() < hullY ? "passed-under" : "passed-over", ship.id());
-    }
-
-    // The torpedo's track crosses the hull seen from above, whatever its depth.
-    private boolean torpedoCrossesHullOutline(Torpedo torpedo, Vehicle ship) {
-        if (!ship.isSubmarine()) return torpedoHitsShip(torpedo, ship);
-        if (ship.position().distanceTo(torpedo.position()) > TORPEDO_BROAD_PHASE_RADIUS * TORPEDO_BOAT_MODEL_SCALE
-                && ship.position().distanceTo(torpedo.previousPosition()) > TORPEDO_BROAD_PHASE_RADIUS * TORPEDO_BOAT_MODEL_SCALE) {
-            return false;
-        }
-        double hullY = ship.y() + .2 * TORPEDO_BOAT_MODEL_SCALE;
-        return Double.isFinite(SubmarineProjectileGeometry.hitFraction(
-                torpedo.previousPosition().x(), hullY, torpedo.previousPosition().z(),
-                torpedo.position().x(), hullY, torpedo.position().z(), ship));
     }
 
     boolean torpedoCanDamageShip(Torpedo torpedo, Vehicle target) {
@@ -1825,8 +1789,8 @@ public final class GameSession {
 
     private boolean torpedoDepthCanDamageShip(double y, Vehicle target) {
         if (y < -1) {
-            // Under water a torpedo passes under every surface hull and meets only a submarine at its depth.
             return target.isSubmarine()
+                    && target.y() < -1.87 * TORPEDO_BOAT_MODEL_SCALE
                     && Math.abs(y - (target.y() + .2 * TORPEDO_BOAT_MODEL_SCALE)) <= .5 * TORPEDO_BOAT_MODEL_SCALE;
         }
         if (!target.isSubmarine()) return true;
@@ -2804,24 +2768,14 @@ public final class GameSession {
     }
 
     boolean fireTorpedoAtTarget(Vehicle ship, Vehicle target, double cooldownSeconds, double headingOffsetRadians) {
-        // Bots set the depth for their target: deep only against a submarine at periscope depth.
-        TorpedoRunDepth runDepth = ship.isSubmarine() && target != null && target.isAtPeriscopeDepth()
-                ? TorpedoRunDepth.DEEP : TorpedoRunDepth.FLAT;
-        return fireTorpedo(ship, cooldownSeconds, headingOffsetRadians, null, target, runDepth);
+        return fireTorpedo(ship, cooldownSeconds, headingOffsetRadians, null, target);
     }
 
     private boolean fireTorpedo(Vehicle ship, double cooldownSeconds, double headingOffsetRadians, Integer requestedTubeSide) {
-        return fireTorpedo(ship, cooldownSeconds, headingOffsetRadians, requestedTubeSide, null, TorpedoRunDepth.FLAT);
+        return fireTorpedo(ship, cooldownSeconds, headingOffsetRadians, requestedTubeSide, null);
     }
 
-    /** The depth a torpedo from this ship runs at: a deeply submerged submarine fires at its own depth. */
-    static double torpedoLaunchY(Vehicle ship, TorpedoRunDepth runDepth) {
-        if (ship.isSubmarine() && ship.y() < -1.87 * TORPEDO_BOAT_MODEL_SCALE) return ship.y() + .2 * TORPEDO_BOAT_MODEL_SCALE;
-        return runDepth == TorpedoRunDepth.DEEP ? TORPEDO_DEEP_RUN_Y : .05;
-    }
-
-    private boolean fireTorpedo(Vehicle ship, double cooldownSeconds, double headingOffsetRadians, Integer requestedTubeSide,
-                                Vehicle target, TorpedoRunDepth runDepth) {
+    private boolean fireTorpedo(Vehicle ship, double cooldownSeconds, double headingOffsetRadians, Integer requestedTubeSide, Vehicle target) {
         if (!ship.canFire(nowSeconds)) {
             return false;
         }
@@ -2830,7 +2784,8 @@ public final class GameSession {
         int tubeSide = normalizeTubeSide(requestedTubeSide);
         Vector2 forward = Vector2.fromHeading(heading);
         Vector2 muzzlePosition = torpedoMuzzlePosition(ship, heading, tubeSide);
-        double launchY = torpedoLaunchY(ship, runDepth);
+        double launchY = ship.isSubmarine() && ship.y() < -1.87 * TORPEDO_BOAT_MODEL_SCALE
+                ? ship.y() + .2 * TORPEDO_BOAT_MODEL_SCALE : .05;
         if (target != null && !torpedoDepthCanDamageShip(launchY, target)) return false;
         // Test whether the underlying aim estimate is plausible; the real tube course may
         // differ by the configured aiming error. All safety checks use the real course.
@@ -2851,7 +2806,7 @@ public final class GameSession {
             return false;
         }
         ship.markFired(nowSeconds, cooldownSeconds);
-        boolean underwater = launchY < -1;
+        boolean underwater = ship.isSubmarine() && ship.y() < -1.87 * TORPEDO_BOAT_MODEL_SCALE;
         Torpedo torpedo = new Torpedo(
                 "torpedo-" + nextTorpedoId++,
                 ship.teamId(),
@@ -2865,11 +2820,8 @@ public final class GameSession {
         );
         if (underwater) {
             torpedo = Torpedo.submerged(torpedo.id(), ship.teamId(), ship.id(), muzzlePosition, heading,
-                    torpedo.speed(), nowSeconds, RadarService.TORPEDO_RANGE, tubeSide, launchY);
-            // From a deep boat the periscope-depth torpedo leaves the tube at the boat's depth and climbs.
-            if (runDepth == TorpedoRunDepth.DEEP && launchY < TORPEDO_DEEP_RUN_Y)
-                torpedo.climbTo(TORPEDO_DEEP_RUN_Y,
-                        torpedo.speed() * Math.tan(runtimeConfig.submarineBot().periscopeTorpedoClimbAngle()));
+                    torpedo.speed(), nowSeconds, RadarService.TORPEDO_RANGE, tubeSide,
+                    ship.y() + .2 * TORPEDO_BOAT_MODEL_SCALE);
         }
         torpedoes.add(torpedo);
         return true;

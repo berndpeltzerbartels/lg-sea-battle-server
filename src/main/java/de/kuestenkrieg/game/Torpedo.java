@@ -20,12 +20,7 @@ final class Torpedo {
     private double previousY;
     private double verticalSpeed;
     private double runDistance;
-    // A torpedo set to periscope depth from a deep boat climbs at a fixed rate until it reaches its run depth.
-    private double climbToY = Double.NaN;
-    private double climbRate;
     private String state = "running";
-    // Ships this torpedo already ran under or over, so each pass is reported once.
-    private java.util.Set<String> passedShipIds;
 
     Torpedo(String id, String teamId, String shipId, Vector2 position, double heading, double speed, double firedAtSeconds, double maxRange) {
         this(id, teamId, shipId, position, heading, speed, firedAtSeconds, maxRange, 0);
@@ -150,24 +145,8 @@ final class Torpedo {
         return runDistance;
     }
 
-    boolean hasPassed(String shipId) {
-        return passedShipIds != null && passedShipIds.contains(shipId);
-    }
-
-    void markPassed(String shipId) {
-        if (passedShipIds == null) passedShipIds = new java.util.HashSet<>(2);
-        passedShipIds.add(shipId);
-    }
-
     void hit() {
         state = "hit";
-    }
-
-    void climbTo(double runY, double rate) {
-        if (runY <= y || rate <= 0) return;
-        climbToY = runY;
-        climbRate = rate;
-        verticalSpeed = rate;
     }
 
     void update(double deltaSeconds) {
@@ -181,14 +160,6 @@ final class Torpedo {
 
         double step = speed * deltaSeconds;
         previousPosition = position;
-        if (!Double.isNaN(climbToY)) {
-            previousY = y;
-            y = Math.min(climbToY, y + climbRate * deltaSeconds);
-            if (y >= climbToY) {
-                climbToY = Double.NaN;
-                verticalSpeed = 0;
-            }
-        }
         position = position.add(Vector2.fromHeading(heading).scale(step));
         runDistance += step;
         if (runDistance >= maxRange) {
