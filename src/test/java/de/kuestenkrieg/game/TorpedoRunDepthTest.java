@@ -49,16 +49,19 @@ class TorpedoRunDepthTest {
     @Test
     void deepTorpedoRunsUnderEverySurfaceHullAndReportsIt() {
         for (String target : List.of("torpedo-boat", "destroyer")) {
-            Outcome outcome = fire("torpedo-boat", target, 0, "surface", "deep");
+            Outcome outcome = fire("submarine", target, 0, "surface", "deep");
             assertEquals("passed-under", outcome.reason(), target);
             assertEquals(GameRules.TORPEDO_DEEP_RUN_Y, outcome.torpedoY(), .001);
         }
     }
 
     @Test
-    void deepTorpedoHitsSubmarineAtPeriscopeDepthFromEveryTorpedoShip() {
-        for (String shooter : List.of("torpedo-boat", "destroyer", "submarine")) {
-            assertEquals("ship-hit", fire(shooter, "submarine", PERISCOPE, "periscope", "deep").reason(), shooter);
+    void onlyASubmarineCanSetItsTorpedoDeep() {
+        assertEquals("ship-hit", fire("submarine", "submarine", PERISCOPE, "periscope", "deep").reason());
+        for (String shooter : List.of("torpedo-boat", "destroyer")) {
+            Outcome outcome = fire(shooter, "submarine", PERISCOPE, "periscope", "deep");
+            assertEquals("passed-over", outcome.reason(), shooter);
+            assertEquals(.05, outcome.torpedoY(), .001, shooter);
         }
     }
 
