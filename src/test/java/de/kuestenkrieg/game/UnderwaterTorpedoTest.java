@@ -68,8 +68,10 @@ class UnderwaterTorpedoTest {
                 for (int i = 0; i < 150; i++) {
                     session.update(.1, new RadarService(), navigation, map);
                     for (var torpedo : session.snapshot().torpedoes()) assertEquals(torpedoY, torpedo.y(), .001);
-                    if (!session.snapshot().torpedoImpacts().isEmpty()) {
-                        var impact = session.snapshot().torpedoImpacts().get(0);
+                    var ended = session.snapshot().torpedoImpacts().stream()
+                            .filter(candidate -> !candidate.reason().startsWith("passed-")).findFirst();
+                    if (ended.isPresent()) {
+                        var impact = ended.get();
                         hit = "target".equals(impact.targetShipId());
                         assertEquals(torpedoY, impact.y(), .001);
                         break;

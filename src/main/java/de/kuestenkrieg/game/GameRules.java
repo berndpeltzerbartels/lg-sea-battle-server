@@ -81,6 +81,8 @@ final class GameRules {
   static final double FLAK_HIT_VISIBILITY_SECONDS = 2.4;
   /** How long a fired shot stays in the snapshot's {@code weaponShots}: ten updates. */
   static final double WEAPON_SHOT_EVENT_SECONDS = 1.0;
+  // A deep-set torpedo runs at the hull of a submarine at periscope depth (root -1.86, hull +.2).
+  static final double TORPEDO_DEEP_RUN_Y = (-.26 - 1.6 + .2) * TORPEDO_BOAT_MODEL_SCALE;
   static final double AIRBORNE_TORPEDO_SWEEP_STEP = 1.0;
   static final double FLAK_SWEEP_STEP = 1.5;
   static final double CANNON_SWEEP_STEP = 0.45;

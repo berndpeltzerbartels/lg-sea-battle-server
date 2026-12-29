@@ -225,7 +225,8 @@ public class SeaBattleClientController {
                 request.verticalSpeed(),
                 request.tubeSide(),
                 request.clientTime(),
-                request.depthState()
+                request.depthState(),
+                request.runDepth()
         ));
         diagnosticsService.logFireRequest(request.playerId(), teamId, before, after, "ok");
         return ResponseEntity.ok(after);
