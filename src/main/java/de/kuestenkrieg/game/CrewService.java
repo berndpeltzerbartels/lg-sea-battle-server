@@ -121,7 +121,12 @@ public class CrewService {
     public record AimResult(boolean requested, GameSnapshot snapshot) {}
     public record AimDecision(String playerId, String shipId, long revision, String requestId, boolean accept) {}
     public record Command(String playerId, String shipId, long revision, String station,
-                          PlayerStateUpdate motion, FlakFireRequest shot, Integer tubeSide) {}
+                          PlayerStateUpdate motion, FlakFireRequest shot, Integer tubeSide, String runDepth) {
+        public Command(String playerId, String shipId, long revision, String station,
+                       PlayerStateUpdate motion, FlakFireRequest shot, Integer tubeSide) {
+            this(playerId, shipId, revision, station, motion, shot, tubeSide, null);
+        }
+    }
     public record HitCommand(String playerId, String shipId, long revision, ClientPlaneHitRequest hit) {}
     public record AlignCommand(String playerId, String shipId, long revision, String mode) {}
     public record LookoutAimCommand(String playerId, String shipId, long revision, String weapon, double yaw, double pitch) {}
@@ -428,7 +433,7 @@ public class CrewService {
         requireActive(c);
         if (station.equals("torpedo")) {
             return game.fireTorpedo(new FireTorpedoRequest(c.controller, c.team, c.vehicleType, 0, 0, 0, 0, 0, 2, 0,
-                    0, 0, command.tubeSide(), 0, "surface"));
+                    0, 0, command.tubeSide(), 0, "surface", command.runDepth()));
         }
         var s = Objects.requireNonNull(command.shot());
         var shot = new FlakFireRequest(c.controller, c.team, c.shipId, s.x(), s.y(), s.z(), s.vx(), s.vy(), s.vz(), s.weaponYaw(), s.weaponPitch());
