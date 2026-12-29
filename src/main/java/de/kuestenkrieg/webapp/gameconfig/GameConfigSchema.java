@@ -186,6 +186,13 @@ class GameConfigSchema {
         ddl.sql("delete from game_config_parameters where id='SUBMARINE_BOT.PERISCOPE_AIM_ERROR_ANGLE'");
     }
 
+    @Change("013-seed-periscope-torpedo")
+    void seedPeriscopeTorpedo(DDL ddl) {
+        insertDefault(ddl, GameConfigParameterGroup.SUBMARINE_BOT, "PERISCOPE_AIM_ERROR_ANGLE", ANGLE, "0.3490658503988659",
+                "Zielungenauigkeit gegen U-Boote auf Sehrohrtiefe",
+                "Maximale absichtliche Zielabweichung, wenn ein U-Boot-Bot einen Torpedo auf Sehrohrtiefe gegen ein U-Boot auf Sehrohrtiefe schießt. Größer als die normale Zielungenauigkeit, damit solche Treffer selten bleiben. Auf kurze Entfernung trifft der lange Rumpf trotzdem oft: Mit der Vorgabe von 20 Grad trifft etwa jeder zweite Schuss auf 120 Meter. 0 bedeutet präzises Zielen.");
+    }
+
     private void insertDefault(DDL ddl, String name, GameConfigParameterType type, String value,
                                String title, String description) {
         insertDefault(ddl, GameConfigParameterGroup.TORPEDO_BOAT_BOT, name, type, value, title, description);

@@ -199,8 +199,16 @@ public final class GameSession {
     }
 
     double botAimErrorAngle(Vehicle vehicle, Vehicle target) {
-        return vehicle.isBotControlled() && vehicle instanceof SurfaceVehicle surface
-                ? surface.botAimError.angle(surface, target, botCombatConfig(vehicle).aimErrorAngle()) : 0;
+        if (!vehicle.isBotControlled() || !(vehicle instanceof SurfaceVehicle surface)) return 0;
+        double maximum = vehicle.isSubmarine() && target.isAtPeriscopeDepth()
+                ? runtimeConfig.submarineBot().periscopeAimErrorAngle()
+                : botCombatConfig(vehicle).aimErrorAngle();
+        return surface.botAimError.angle(surface, target, maximum);
+    }
+
+    /** Only submarine bots attack a submarine at periscope depth with torpedoes (set deep). */
+    static boolean botMayTorpedo(Vehicle shooter, Vehicle target) {
+        return !target.isAtPeriscopeDepth() || shooter.isSubmarine();
     }
 
     private double underwaterBotRange(Vehicle observer) {
