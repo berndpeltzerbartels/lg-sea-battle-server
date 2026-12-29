@@ -1798,28 +1798,53 @@ public final class GameSession {
         }
     }
 
+    /** A flat torpedo over a boat at periscope depth; deep boats are out of reach, surfaced ones take hull hits. */
+    private boolean magneticPistolCanReach(double torpedoY, Vehicle submarine) {
+        // The actual depth decides, not the selected dive order: an ascending boat is still down there.
+        return torpedoY >= -1 && submarine.isSubmarine() && submarine.y() < -1
+                && submarine.y() >= -1.87 * TORPEDO_BOAT_MODEL_SCALE
+                && runtimeConfig.submarineBot().magneticPistolProbability() > 0;
+    }
+
+    /** Whether the segment a-b crosses the boat's magnetic footprint (a rectangle in the boat's frame). */
+    private boolean segmentCrossesMagneticField(Vector2 a, Vector2 b, Vehicle submarine) {
+        LocalHullPoint p = localHullPoint(a, submarine), q = localHullPoint(b, submarine);
+        double t0 = 0, t1 = 1;
+        double[] delta = {q.right() - p.right(), q.forward() - p.forward()};
+        double[] start = {p.right(), p.forward()};
+        double[] half = {MAGNETIC_PISTOL_HALF_WIDTH, MAGNETIC_PISTOL_HALF_LENGTH};
+        for (int axis = 0; axis < 2; axis++) {
+            if (Math.abs(delta[axis]) < 1e-12) {
+                if (Math.abs(start[axis]) > half[axis]) return false;
+                continue;
+            }
+            double enter = (-half[axis] - start[axis]) / delta[axis], exit = (half[axis] - start[axis]) / delta[axis];
+            if (enter > exit) { double swap = enter; enter = exit; exit = swap; }
+            t0 = Math.max(t0, enter);
+            t1 = Math.min(t1, exit);
+            if (t0 > t1) return false;
+        }
+        return true;
+    }
+
+    /** Bots know the magnetic pistol: a boat at periscope depth is a torpedo target for a flat shot. */
+    boolean botMayTorpedo(Vehicle shooter, Vehicle target) {
+        if (!target.isAtPeriscopeDepth()) return true;
+        double launchY = shooter.isSubmarine() && shooter.y() < -1.87 * TORPEDO_BOAT_MODEL_SCALE ? -2 : .05;
+        return magneticPistolCanReach(launchY, target);
+    }
+
     /** Half width of the hull footprint in model units plus the reach of the magnetic field. */
     private static final double MAGNETIC_PISTOL_HALF_WIDTH = .62 + .4;
     private static final double MAGNETIC_PISTOL_HALF_LENGTH = 5.02;
 
     boolean magneticPistolFires(Torpedo torpedo, Vehicle submarine) {
-        // Deep boats are out of reach; surfaced and emerging boats are left to the hull hit above.
-        if (submarine.y() < -1.87 * TORPEDO_BOAT_MODEL_SCALE) return false;
+        if (!magneticPistolCanReach(torpedo.y(), submarine)) return false;
         if (submarine.position().distanceTo(torpedo.position()) > TORPEDO_BROAD_PHASE_RADIUS * TORPEDO_BOAT_MODEL_SCALE
                 && submarine.position().distanceTo(torpedo.previousPosition()) > TORPEDO_BROAD_PHASE_RADIUS * TORPEDO_BOAT_MODEL_SCALE) {
             return false;
         }
-        double segmentLength = torpedo.previousPosition().distanceTo(torpedo.position());
-        int samples = Math.max(1, (int) Math.ceil(segmentLength / TORPEDO_SWEEP_STEP));
-        boolean over = false;
-        for (int index = 0; index <= samples && !over; index += 1) {
-            double t = (double) index / samples;
-            LocalHullPoint p = localHullPoint(new Vector2(
-                    torpedo.previousPosition().x() + (torpedo.position().x() - torpedo.previousPosition().x()) * t,
-                    torpedo.previousPosition().z() + (torpedo.position().z() - torpedo.previousPosition().z()) * t), submarine);
-            over = Math.abs(p.right()) <= MAGNETIC_PISTOL_HALF_WIDTH && Math.abs(p.forward()) <= MAGNETIC_PISTOL_HALF_LENGTH;
-        }
-        if (!over) return false;
+        if (!segmentCrossesMagneticField(torpedo.previousPosition(), torpedo.position(), submarine)) return false;
         double probability = runtimeConfig.submarineBot().magneticPistolProbability();
         if (probability >= 1) return true;
         if (probability <= 0) return false;
@@ -2880,8 +2905,10 @@ public final class GameSession {
         double duration = botCombatConfig(shooter).fireMaxRange() / speed;
         Vector2 end = start.add(relativeVelocity.scale(duration));
         if (target.isSubmarine()) {
+            // In the target's moving frame the target stands still, so its footprint can be tested directly.
             return Double.isFinite(SubmarineProjectileGeometry.hitFraction(
-                    start.x(), y, start.z(), end.x(), y, end.z(), target));
+                    start.x(), y, start.z(), end.x(), y, end.z(), target))
+                    || magneticPistolCanReach(y, target) && segmentCrossesMagneticField(start, end, target);
         }
         return torpedoLineHitsShip(start, relativeVelocity.normalized(), target,
                 start.distanceTo(end), TORPEDO_HULL_MARGIN);
