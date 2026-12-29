@@ -344,7 +344,7 @@
 
             <div class="field">
                 <label for="vehicleType" m:binding="vehicleType" m:error-class="error">Einsteigen</label>
-                <select id="vehicleType" m:binding="vehicleType" m:error-class="error" onchange="var guide=document.getElementById('vehicleGuide');var sub=this.value==='submarine';guide.href='/sea-battle/handbuch/'+(sub?'u-boot':'torpedoboot')+'/index.html';guide.textContent=(sub?'U-Boot kennenlernen':this.value==='destroyer'?'Zerstörer: Bedienung wie Torpedoboot':'Torpedoboot kennenlernen')+' →';">
+                <select id="vehicleType" m:binding="vehicleType" m:error-class="error" onchange="var guide=document.getElementById('vehicleGuide');var sub=this.value==='submarine';var destroyer=this.value==='destroyer';guide.href='/sea-battle/handbuch/'+(sub?'u-boot':destroyer?'zerstoerer':'torpedoboot')+'/index.html';guide.textContent=(sub?'U-Boot kennenlernen':destroyer?'Zerstörer kennenlernen':'Torpedoboot kennenlernen')+' →';">
                     <option value="torpedo-boat">Eigenes Torpedoboot</option>
                     <option value="submarine">Eigenes U-Boot</option>
                     <option value="destroyer">Eigener Zerstörer – nur für mehrere Personen geeignet</option>

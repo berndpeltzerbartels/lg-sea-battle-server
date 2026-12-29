@@ -71,9 +71,9 @@ public class SeaBattleLoginPage {
     HandbookLink vehicleHandbook(@NullAllowed @LocalStorage("vehicleType") String vehicleType) {
         String type = normalizeVehicleType(vehicleType);
         boolean submarine = "submarine".equals(type);
-        return new HandbookLink("/sea-battle/handbuch/" + (submarine ? "u-boot" : "torpedoboot") + "/index.html",
-                submarine ? "U-Boot kennenlernen"
-                        : "destroyer".equals(type) ? "Zerstörer: Bedienung wie Torpedoboot" : "Torpedoboot kennenlernen");
+        boolean destroyer = "destroyer".equals(type);
+        return new HandbookLink("/sea-battle/handbuch/" + (submarine ? "u-boot" : destroyer ? "zerstoerer" : "torpedoboot") + "/index.html",
+                submarine ? "U-Boot kennenlernen" : destroyer ? "Zerstörer kennenlernen" : "Torpedoboot kennenlernen");
     }
 
     public record HandbookLink(String href, String label) {}
