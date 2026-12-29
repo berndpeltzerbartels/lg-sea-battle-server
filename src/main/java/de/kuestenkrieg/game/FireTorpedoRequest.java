@@ -15,16 +15,8 @@ public record FireTorpedoRequest(
         double verticalSpeed,
         Integer tubeSide,
         double clientTime,
-        String depthState,
-        String runDepth
+        String depthState
 ) {
-    public FireTorpedoRequest(String playerId, String teamId, String vehicleType, double x, double z, double heading,
-                              double speed, double turnVelocity, int engineOrder, double rudderDegrees, double y,
-                              double verticalSpeed, Integer tubeSide, double clientTime, String depthState) {
-        this(playerId, teamId, vehicleType, x, z, heading, speed, turnVelocity, engineOrder, rudderDegrees,
-                y, verticalSpeed, tubeSide, clientTime, depthState, null);
-    }
-
     public FireTorpedoRequest(String playerId, String teamId) {
         this(playerId, teamId, "torpedo-boat");
     }

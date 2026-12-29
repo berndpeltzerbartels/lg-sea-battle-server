@@ -21,8 +21,6 @@ final class Torpedo {
     private double verticalSpeed;
     private double runDistance;
     private String state = "running";
-    // Ships this torpedo already ran under or over, so each pass is reported once.
-    private java.util.Set<String> passedShipIds;
 
     Torpedo(String id, String teamId, String shipId, Vector2 position, double heading, double speed, double firedAtSeconds, double maxRange) {
         this(id, teamId, shipId, position, heading, speed, firedAtSeconds, maxRange, 0);
@@ -145,15 +143,6 @@ final class Torpedo {
 
     double runDistance() {
         return runDistance;
-    }
-
-    boolean hasPassed(String shipId) {
-        return passedShipIds != null && passedShipIds.contains(shipId);
-    }
-
-    void markPassed(String shipId) {
-        if (passedShipIds == null) passedShipIds = new java.util.HashSet<>(2);
-        passedShipIds.add(shipId);
     }
 
     void hit() {

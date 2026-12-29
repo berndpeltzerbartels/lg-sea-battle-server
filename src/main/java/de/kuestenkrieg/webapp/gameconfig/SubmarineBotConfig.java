@@ -15,17 +15,10 @@ public record SubmarineBotConfig(BotCombatConfig combat,
         double attackMaxRange,
         double aimTolerance,
         double aircraftMemorySeconds,
-        double underwaterContactRange,
-        double periscopeAimErrorAngle) {
+        double underwaterContactRange) {
     public SubmarineBotConfig { Objects.requireNonNull(combat); }
     public static SubmarineBotConfig defaults() {
-        return new SubmarineBotConfig(BotCombatConfig.defaults().withAimErrorAngle(0), 500, 130, 220, 180, 650, 250, 400, 0.002617993877991494, 10, 849.555, PERISCOPE_AIM_ERROR_DEFAULT);
-    }
-    /** Deep-set shots at a submarine at periscope depth stay uncertain: twenty degrees of aim error by default. */
-    static final double PERISCOPE_AIM_ERROR_DEFAULT = 0.3490658503988659;
-    public SubmarineBotConfig withPeriscopeAimErrorAngle(double angle) {
-        return new SubmarineBotConfig(combat, diveRange, deepRange, safeRange, shotAscentRange, surfaceRange,
-                attackMinRange, attackMaxRange, aimTolerance, aircraftMemorySeconds, underwaterContactRange, angle);
+        return new SubmarineBotConfig(BotCombatConfig.defaults().withAimErrorAngle(0), 500, 130, 220, 180, 650, 250, 400, 0.002617993877991494, 10, 849.555);
     }
     static SubmarineBotConfig fromParameters(List<GameConfigParameter> parameters) {
         var values = new GameConfigValues(parameters, GameConfigParameterGroup.SUBMARINE_BOT);
@@ -39,7 +32,6 @@ public record SubmarineBotConfig(BotCombatConfig combat,
                 values.number("ATTACK_MAX_RANGE", DISTANCE),
                 values.number("AIM_TOLERANCE", ANGLE),
                 values.number("AIRCRAFT_MEMORY_SECONDS", SECONDS),
-                values.number("UNDERWATER_CONTACT_RANGE", DISTANCE),
-                values.number("PERISCOPE_AIM_ERROR_ANGLE", ANGLE));
+                values.number("UNDERWATER_CONTACT_RANGE", DISTANCE));
     }
 }
