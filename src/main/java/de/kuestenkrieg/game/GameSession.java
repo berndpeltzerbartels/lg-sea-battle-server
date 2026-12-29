@@ -594,7 +594,9 @@ public final class GameSession {
         if (ship.isScoutPlane()) {
             return;
         }
-        fireTorpedo(ship, 2.4, 0, request.tubeSide(), null, TorpedoRunDepth.from(request.runDepth()));
+        // Only submarines set a running depth; surface ships always fire flat, whatever a client sends.
+        TorpedoRunDepth runDepth = ship.isSubmarine() ? TorpedoRunDepth.from(request.runDepth()) : TorpedoRunDepth.FLAT;
+        fireTorpedo(ship, 2.4, 0, request.tubeSide(), null, runDepth);
     }
 
     public synchronized GameSnapshot dropBomb(BombDropRequest request) {
@@ -2803,7 +2805,8 @@ public final class GameSession {
 
     boolean fireTorpedoAtTarget(Vehicle ship, Vehicle target, double cooldownSeconds, double headingOffsetRadians) {
         // Bots set the depth for their target: deep only against a submarine at periscope depth.
-        TorpedoRunDepth runDepth = target != null && target.isAtPeriscopeDepth() ? TorpedoRunDepth.DEEP : TorpedoRunDepth.FLAT;
+        TorpedoRunDepth runDepth = ship.isSubmarine() && target != null && target.isAtPeriscopeDepth()
+                ? TorpedoRunDepth.DEEP : TorpedoRunDepth.FLAT;
         return fireTorpedo(ship, cooldownSeconds, headingOffsetRadians, null, target, runDepth);
     }
 
