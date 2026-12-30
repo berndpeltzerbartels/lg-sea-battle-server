@@ -347,7 +347,7 @@
                 <select id="vehicleType" m:binding="vehicleType" m:error-class="error" onchange="var guide=document.getElementById('vehicleGuide');var sub=this.value==='submarine';var destroyer=this.value==='destroyer';guide.href='/sea-battle/handbuch/'+(sub?'u-boot':destroyer?'zerstoerer':'torpedoboot')+'/index.html';guide.textContent=(sub?'U-Boot kennenlernen':destroyer?'Zerstörer kennenlernen':'Torpedoboot kennenlernen')+' →';">
                     <option value="torpedo-boat">Eigenes Torpedoboot</option>
                     <option value="submarine">Eigenes U-Boot</option>
-                    <option value="destroyer">Eigener Zerstörer – nur für mehrere Personen geeignet</option>
+                    <option value="destroyer">Eigener Zerstörer – Bots bedienen die freien Geschütze</option>
                 </select>
                 <div class="message" m:message-for="vehicleType"></div>
                 <p><a id="vehicleGuide" href="${vehicleHandbook.href}" onclick="event.stopPropagation()" style="color:#a8eeed">${vehicleHandbook.label} →</a></p>

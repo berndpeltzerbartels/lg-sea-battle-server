@@ -843,7 +843,7 @@ public final class GameSession {
     final Map<String, Map<String, Double>> botSalvoQueue = new HashMap<>();
     private final Map<String, Set<String>> botCrewPlayersByShipId = new HashMap<>();
 
-    /** People aboard a bot destroyer and their stations; the bot leaves those guns to them. */
+    /** People aboard a destroyer (a bot's or a player's) and their stations; the bot gunners leave those guns to them. */
     synchronized void crewedBotGuns(String shipId, Map<String, String> stationByPlayer) {
         if (stationByPlayer.isEmpty()) {
             crewedBotGunsByShipId.remove(shipId);
@@ -858,8 +858,9 @@ public final class GameSession {
         if (SCOUT_PLANE_EXPERIMENT_PEACEFUL_BOTS) return;
         List<Vehicle> candidates = null;
         for (Fleet fleet : fleets.values()) for (Vehicle ship : fleet.ships()) {
-            if (!(ship instanceof Destroyer destroyer) || !ship.isBotControlled() || !"active".equals(ship.state())
-                    || !fleet.isBotDestroyerSlot(ship)) continue;
+            // Bots man every free gun: on the colour's bot destroyer and on a player's own destroyer.
+            if (!(ship instanceof Destroyer destroyer) || !"active".equals(ship.state())
+                    || !(ship.isBotControlled() ? fleet.isBotDestroyerSlot(ship) : isHumanController(ship.controlledBy()))) continue;
             if (candidates == null) candidates = allShips();
             BotGoal goal = goals.get(ship.id());
             Vehicle target = goal != null && goal.kind() == BotGoal.Kind.ENEMY ? goal.target() : null;
@@ -2666,8 +2667,12 @@ public final class GameSession {
                 .findFirst();
     }
 
-    /** On a bot destroyer the gunner who fired earns the hit, not the bot at the helm. */
+    /**
+     * On a bot destroyer the gunner who fired earns the hit, not the bot at the helm. A bot gunner's hit
+     * counts for the ship and its colour, never personally for the player on the bridge.
+     */
     private String creditFor(String shipId, String shooterPlayerId) {
+        if ("bot".equals(shooterPlayerId)) return "bot";
         String controller = shooterController(shipId);
         return "bot".equals(controller) && isHumanController(shooterPlayerId) ? shooterPlayerId : controller;
     }

@@ -232,6 +232,13 @@ class GameConfigSchema {
                 "Anteil der Sehrohr-Sichtweite der Bots, ab der die Bot-Geschütze auf ein Sehrohr schießen. Kleiner gibt dem U-Boot mehr Chancen.");
     }
 
+    @Change("017-seed-player-destroyer-bot-gunners")
+    void seedPlayerDestroyerBotGunners(DDL ddl) {
+        insertDefault(ddl, GameConfigParameterGroup.DESTROYER_BOT, "PLAYER_SHIP_SPREAD_FACTOR", NUMBER, "1.0",
+                "Streuung der Bots auf Spielerzerstörern",
+                "Auf dem Zerstörer eines Spielers bedienen Bots alle Geschütze, an denen kein Mensch steht. Ihre Streuung wird mit diesem Faktor multipliziert: 1 schießt wie die Bots des Bot-Zerstörers, 2 doppelt so ungenau. Ihre Treffer zählen für Schiff und Farbe, nicht für den Spieler persönlich.");
+    }
+
     private void insertDefault(DDL ddl, String name, GameConfigParameterType type, String value,
                                String title, String description) {
         insertDefault(ddl, GameConfigParameterGroup.TORPEDO_BOAT_BOT, name, type, value, title, description);

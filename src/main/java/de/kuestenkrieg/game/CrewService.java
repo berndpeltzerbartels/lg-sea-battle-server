@@ -107,6 +107,8 @@ public class CrewService {
         long lookoutReset;
         /** The bot steers; {@link #controller} is then only the fleet's handle for the crew's weapon commands. */
         boolean botShip;
+        /** The ship whose bot gunners were last told which guns people hold. */
+        String publishedShipId;
         Crew(String controller, VehicleSnapshot ship) {
             this.controller = controller;
             this.shipId = ship.id();
@@ -186,6 +188,7 @@ public class CrewService {
         if (!List.of("flat", "air-defense").contains(command.mode())) throw new IllegalArgumentException("Unbekannte Ausrichtung.");
         boolean air = command.mode().equals("air-defense");
         for (String station : gunStations(c)) {
+            if (botGunners(c)) break; // Bots man the free guns of a destroyer: there is nothing to align.
             if (c.members.values().stream().anyMatch(m -> m.station().equals(station))) continue;
             boolean flak = weaponOf(station).equals("flak");
             double pitch = air ? Math.toRadians(flak ? 18 : 20) : 0;
@@ -251,12 +254,18 @@ public class CrewService {
                 && (c.botShip ? "bot".equals(s.controlledBy()) : c.controller.equals(s.controlledBy())));
     }
 
-    /** The bot fires only the guns nobody of the crew stands at. */
+    /** On a destroyer bots man every gun nobody of the crew stands at: on the bot's and on a player's own. */
     private void publishCrewedGuns(Crew c) {
-        if (!c.botShip) return;
+        if (!botGunners(c)) return;
+        if (c.publishedShipId != null && !c.publishedShipId.equals(c.shipId)) game.crewedBotGuns(c.publishedShipId, Map.of());
         var stationByPlayer = new HashMap<String, String>();
         c.members.values().forEach(m -> stationByPlayer.put(m.playerId(), m.station()));
         game.crewedBotGuns(c.shipId, stationByPlayer);
+        c.publishedShipId = stationByPlayer.isEmpty() ? null : c.shipId;
+    }
+
+    private static boolean botGunners(Crew c) {
+        return c.botShip || Destroyer.TYPE.equals(c.vehicleType);
     }
 
     /** Names of the people aboard a bot destroyer, for the recruitment list. */
@@ -314,6 +323,7 @@ public class CrewService {
             crew = new Crew(player, ship);
             crew.members.put(player, new Member(player, players.playerName(players.aliasForPlayer(player)), "bridge", ++revision));
             byPlayer.put(player, crew);
+            publishCrewedGuns(crew);
         }
         return crew;
     }
@@ -362,8 +372,9 @@ public class CrewService {
             String station = stations(destination).stream().filter(s -> destination.members.values().stream().noneMatch(m -> s.equals(m.station()))).findFirst().orElseThrow();
             destination.members.put(member.playerId(), new Member(member.playerId(), member.name(), station, ++revision));
             byPlayer.put(member.playerId(), destination);
+            publishCrewedGuns(destination);
         }
-        if (group != null) { group.members.clear(); group.aimRequests.clear(); }
+        if (group != null) { group.members.clear(); group.aimRequests.clear(); publishCrewedGuns(group); }
     }
 
     public synchronized boolean managed(String player) { return crew(player) != null; }
@@ -410,7 +421,7 @@ public class CrewService {
     synchronized void alignIdlePositions() {
         long now = aimNowMillis();
         for (Crew c : new HashSet<>(byPlayer.values())) {
-            if (c.botShip) continue; // The bot aims its free guns itself.
+            if (botGunners(c)) continue; // Bot gunners aim a destroyer's free guns themselves.
             if (game.snapshot().ships().stream().noneMatch(s -> s.id().equals(c.shipId) && "active".equals(s.state()))) continue;
             var idle = new ArrayList<>(gunStations(c));
             idle.add("lookout");
@@ -436,7 +447,11 @@ public class CrewService {
                 .findFirst().orElse(null);
         // The bot destroyer comes back under its own id; sinking released the crew's handle.
         if (ship != null && c.botShip) game.bindBotCrew(c.controller, c.team, c.shipId);
-        if (ship != null) { c.shipId = ship.id(); c.respawnAt = 0; }
+        if (ship != null) {
+            c.shipId = ship.id();
+            c.respawnAt = 0;
+            if (!c.shipId.equals(c.publishedShipId)) publishCrewedGuns(c);
+        }
         else if (c.respawnAt == 0) c.respawnAt = System.currentTimeMillis() + 6000;
         else if (!c.botShip && game.gameMode() == GameMode.ENDLESS && System.currentTimeMillis() >= c.respawnAt) {
             game.assignPlayerVehicle(c.controller, c.team, c.vehicleType);
@@ -464,6 +479,8 @@ public class CrewService {
         if (previous != null) game.restorePersonalScore(player, retainedScore(previous));
         c.members.put(player, new Member(player, applicant.nickname(), station, ++revision));
         byPlayer.put(player, c);
+        // A joiner takes a free gun from its bot gunner.
+        publishCrewedGuns(c);
         awaitingConnection.put(player, System.currentTimeMillis() + 120_000);
         return view(player);
     }
@@ -576,5 +593,7 @@ public class CrewService {
             game.transferCrewController(player, next, c.team);
             c.controller = next;
         }
+        // The bot gunner takes the gun back; an empty crew leaves its ship to the fleet.
+        publishCrewedGuns(c);
     }
 }

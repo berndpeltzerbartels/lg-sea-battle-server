@@ -65,6 +65,30 @@ class DestroyerTest {
   }
 
   @Test
+  void theCaptainsStationTellsTheBotGunnersWhichGunToLeave() throws Exception {
+    String captain = crew.startOwnShip(new Account("cap", "Captain", "CAP", "light", null), "destroyer");
+    String shipId = crew.view(captain).shipId();
+    assertEquals(java.util.Set.of("bridge"), crewedGuns(shipId), "On the bridge: the bots man every gun");
+    crew.switchStation(command(captain, "cannon-aft", null));
+    assertEquals(java.util.Set.of("cannon-aft"), crewedGuns(shipId), "The captain takes the aft cannon from its bot");
+    crew.join(captain, new Account("g1", "Gunner", "G1", "light", null));
+    assertEquals(java.util.Set.of("cannon-aft", "bridge"), crewedGuns(shipId), "A joiner takes a post from a bot");
+    var gunner = crew.members(captain).stream().filter(m -> !m.playerId().equals(captain)).findFirst().orElseThrow();
+    crew.leave(gunner.playerId());
+    assertEquals(java.util.Set.of("cannon-aft"), crewedGuns(shipId), "The bot takes the post back when the gunner leaves");
+  }
+
+  @SuppressWarnings("unchecked")
+  private java.util.Set<String> crewedGuns(String shipId) throws Exception {
+    var field = GameStateService.class.getDeclaredField("session");
+    field.setAccessible(true);
+    var crewed = GameSession.class.getDeclaredField("crewedBotGunsByShipId");
+    crewed.setAccessible(true);
+    var map = (java.util.Map<String, java.util.Set<String>>) crewed.get(field.get(game));
+    return map.getOrDefault(shipId, java.util.Set.of());
+  }
+
+  @Test
   void eachShotNamesTheDestroyerGunThatFiredIt() {
     String captain = crew.startOwnShip(new Account("cap", "Captain", "CAP", "light", null), "destroyer");
     for (String station : List.of("cannon-aft", "cannon", "cannon-mid", "flak-aft", "flak")) {

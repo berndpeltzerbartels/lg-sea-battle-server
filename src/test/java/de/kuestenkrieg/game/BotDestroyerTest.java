@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import de.kuestenkrieg.webapp.account.Account;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -176,6 +177,41 @@ class BotDestroyerTest {
     assertThrows(IllegalArgumentException.class,
         () -> new de.kuestenkrieg.webapp.gameconfig.DestroyerBotConfig(700, 520, .008, .025, 4, 1.5, 1.2, .7),
         "Bot guns never turn faster than a human");
+  }
+
+  @Test
+  void botsManTheFreeGunsOfAPlayersDestroyerAndYieldTheGunThePlayerTakes() throws Exception {
+    var free = firedMounts(Map.of("player-cap", "bridge"));
+    assertTrue(free.contains("cannon-mid"), "With the captain on the bridge a bot fires the mid cannon: " + free);
+    var taken = firedMounts(Map.of("player-cap", "cannon-mid"));
+    assertFalse(taken.contains("cannon-mid"), "The gun the captain stands at is the captain's: " + taken);
+    assertFalse(taken.isEmpty(), "The other guns keep firing: " + taken);
+
+    var session = new GameSession(playerDuel());
+    var credit = GameSession.class.getDeclaredMethod("creditFor", String.class, String.class);
+    credit.setAccessible(true);
+    assertEquals("bot", credit.invoke(session, "light-1", "bot"), "A bot gunner's hit is not the captain's own");
+    assertEquals("player-cap", credit.invoke(session, "light-1", "player-cap"), "The captain's own hit stays the captain's");
+  }
+
+  /** Mounts the bots fire from the player's destroyer within eight seconds, with these people at their stations. */
+  private static Set<String> firedMounts(Map<String, String> stations) {
+    var session = new GameSession(playerDuel());
+    session.crewedBotGuns("light-1", stations);
+    var fired = new java.util.TreeSet<String>();
+    for (int tick = 0; tick < 80; tick++) {
+      session.update(.1, new RadarService(), new NavigationService(), session.worldMap());
+      session.snapshot().weaponShots().stream().filter(shot -> "light-1".equals(shot.shipId()))
+          .forEach(shot -> { assertEquals("bot", shot.shooterPlayerId()); fired.add(shot.mount()); });
+    }
+    return fired;
+  }
+
+  private static GameSetup playerDuel() {
+    var light = List.of(new VehicleSetup("light-1", "light", new Vector2(0, 0), 0, "player-cap", 0, 0, 1e6, "destroyer", 0));
+    var dark = List.of(new VehicleSetup("dark-1", "dark", new Vector2(400, 30), Math.PI, "bot", 6, 0, 1e6, "torpedo-boat", 0));
+    return new GameSetup("player-destroyer-duel", new WorldMap(9801, List.of()),
+        List.of(new FleetSetup("light", light), new FleetSetup("dark", dark)), List.of(new Vector2(0, 0)));
   }
 
   @Test

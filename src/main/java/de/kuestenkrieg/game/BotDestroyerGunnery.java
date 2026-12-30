@@ -179,7 +179,10 @@ final class BotDestroyerGunnery {
     if (!session.botGunReady(ship, mount)) return;
     // Spread derived from ship, gun and game time: serial and parallel simulation stay identical.
     long seed = ship.id().hashCode() * 31L + mount.hashCode() + Double.doubleToLongBits(now);
-    shotFromAim(ship, mount, yaw, pitch, flak, seed, session.runtimeConfig().destroyerBot()).ifPresent(shot -> session.botFireGun(ship, mount, shot));
+    DestroyerBotConfig config = session.runtimeConfig().destroyerBot();
+    // Bot gunners aboard a player's destroyer may shoot less precisely (admin setting).
+    if (!ship.isBotControlled()) config = config.aboardPlayerShip();
+    shotFromAim(ship, mount, yaw, pitch, flak, seed, config).ifPresent(shot -> session.botFireGun(ship, mount, shot));
   }
 
   /** False if land rises above the straight line from the guns to the target: no shots into a hill. */

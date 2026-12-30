@@ -13,7 +13,8 @@ record DestroyerGunnerForm(
         Double salvoInterval,
         Double salvoJitter,
         Double traverseFactor,
-        Double periscopeSightFactor) {
+        Double periscopeSightFactor,
+        Double playerShipSpreadFactor) {
     static DestroyerGunnerForm fromParameters(List<GameConfigParameter> parameters) {
         var values = parameters.stream().filter(p -> p.group() == GameConfigParameterGroup.DESTROYER_BOT)
                 .collect(Collectors.toMap(GameConfigParameter::name, GameConfigParameter::value));
@@ -25,7 +26,8 @@ record DestroyerGunnerForm(
                 GameConfigForm.number(values.get("SALVO_INTERVAL")),
                 GameConfigForm.number(values.get("SALVO_JITTER")),
                 GameConfigForm.number(values.get("TRAVERSE_FACTOR")),
-                GameConfigForm.number(values.get("PERISCOPE_SIGHT_FACTOR")));
+                GameConfigForm.number(values.get("PERISCOPE_SIGHT_FACTOR")),
+                GameConfigForm.number(values.get("PLAYER_SHIP_SPREAD_FACTOR")));
     }
 
     List<GameConfigParameter> applyTo(List<GameConfigParameter> parameters) {
@@ -37,7 +39,8 @@ record DestroyerGunnerForm(
                 "SALVO_INTERVAL", salvoInterval.toString(),
                 "SALVO_JITTER", salvoJitter.toString(),
                 "TRAVERSE_FACTOR", traverseFactor.toString(),
-                "PERISCOPE_SIGHT_FACTOR", periscopeSightFactor.toString());
+                "PERISCOPE_SIGHT_FACTOR", periscopeSightFactor.toString(),
+                "PLAYER_SHIP_SPREAD_FACTOR", playerShipSpreadFactor.toString());
         return parameters.stream().map(p -> p.group() == GameConfigParameterGroup.DESTROYER_BOT && values.containsKey(p.name())
                 ? new GameConfigParameter(p.id(), p.group(), p.type(), p.name(), p.title(), p.description(), values.get(p.name())) : p).toList();
     }

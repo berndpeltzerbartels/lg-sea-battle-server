@@ -557,7 +557,7 @@
             </div></fieldset>
 </details>
 <details class="vehicle-settings">
-            <summary>Zerstörer-Bot-Schützen · 8 Parameter</summary>
+            <summary>Zerstörer-Bot-Schützen · 9 Parameter</summary>
             <fieldset><legend>Geschütze der Bots auf Zerstörern</legend><div class="fields">
                 <div class="field"><label for="ddCannonRange">${destroyerParameters['CANNON_RANGE'].title}</label>
                     <p class="description">${destroyerParameters['CANNON_RANGE'].description}</p><span class="unit">Meter</span>
@@ -591,6 +591,10 @@
                     <p class="description">${destroyerParameters['PERISCOPE_SIGHT_FACTOR'].description}</p><span class="unit">Anteil</span>
                     <input id="ddPeriscopeSightFactor" type="number" step="any" min="0" max="1" m:binding="ddPeriscopeSightFactor" m:error-class="error" required>
                     <div class="error" m:message-for="ddPeriscopeSightFactor"></div></div>
+                <div class="field"><label for="ddPlayerShipSpreadFactor">${destroyerParameters['PLAYER_SHIP_SPREAD_FACTOR'].title}</label>
+                    <p class="description">${destroyerParameters['PLAYER_SHIP_SPREAD_FACTOR'].description}</p><span class="unit">Faktor</span>
+                    <input id="ddPlayerShipSpreadFactor" type="number" step="any" min="0" max="10" m:binding="ddPlayerShipSpreadFactor" m:error-class="error" required>
+                    <div class="error" m:message-for="ddPlayerShipSpreadFactor"></div></div>
             </div></fieldset>
 </details>
         <div class="actions">
