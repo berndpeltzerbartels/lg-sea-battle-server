@@ -210,6 +210,28 @@ class GameConfigSchema {
                 "Gilt für Spieler und Bots: Läuft ein flacher Torpedo über ein U-Boot auf Sehrohrtiefe hinweg, löst der Magnetzünder mit dieser Wahrscheinlichkeit aus und versenkt es. Tief getauchte U-Boote bleiben sicher. 100 bedeutet, der Zünder versagt nie.");
     }
 
+    @Change("016-seed-destroyer-bot-gunners")
+    void seedDestroyerBotGunners(DDL ddl) {
+        // Snapshot of the constants of BotDestroyerGunnery; distances in world units, angles in radians.
+        var group = GameConfigParameterGroup.DESTROYER_BOT;
+        insertDefault(ddl, group, "CANNON_RANGE", DISTANCE, "700", "Reichweite der Kanonen",
+                "Bis zu dieser Entfernung in Welteinheiten nehmen die Bot-Kanonen eines Zerstörers sichtbare Schiffe unter Feuer.");
+        insertDefault(ddl, group, "FLAK_RANGE", DISTANCE, "520", "Reichweite der Flak",
+                "Bis zu dieser Entfernung in Welteinheiten schießt die Bot-Flak eines Zerstörers auf Flugzeuge.");
+        insertDefault(ddl, group, "CANNON_SPREAD", ANGLE, "0.008", "Streuung der Kanonen",
+                "Typische Abweichung eines Bot-Kanonenschusses in Radiant, seitlich; in der Höhe die Hälfte. Größer bedeutet weniger Treffer.");
+        insertDefault(ddl, group, "FLAK_SPREAD", ANGLE, "0.025", "Streuung der Flak",
+                "Typische Abweichung eines Bot-Flakschusses in Radiant, seitlich; in der Höhe die Hälfte.");
+        insertDefault(ddl, group, "SALVO_INTERVAL", SECONDS, "4.0", "Pause zwischen den Salven",
+                "So lange warten die Bot-Kanonen nach einer Salve mindestens, bevor sie die nächste abfeuern.");
+        insertDefault(ddl, group, "SALVO_JITTER", SECONDS, "1.5", "Zusätzliche Salvenpause",
+                "Zufälliger Anteil bis zu dieser Dauer, der zur Salvenpause hinzukommt, damit die Salven nicht im Takt fallen.");
+        insertDefault(ddl, group, "TRAVERSE_FACTOR", NUMBER, "1.0", "Drehgeschwindigkeit der Geschütze",
+                "Anteil der menschlichen Drehgeschwindigkeit beim Gedrückthalten der Richttaste, mit demselben Anlauf. 1 bedeutet so schnell wie ein Mensch; schneller ist nicht möglich.");
+        insertDefault(ddl, group, "PERISCOPE_SIGHT_FACTOR", NUMBER, "0.7", "Sichtweite auf Sehrohre",
+                "Anteil der Sehrohr-Sichtweite der Bots, ab der die Bot-Geschütze auf ein Sehrohr schießen. Kleiner gibt dem U-Boot mehr Chancen.");
+    }
+
     private void insertDefault(DDL ddl, String name, GameConfigParameterType type, String value,
                                String title, String description) {
         insertDefault(ddl, GameConfigParameterGroup.TORPEDO_BOAT_BOT, name, type, value, title, description);

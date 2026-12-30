@@ -56,6 +56,12 @@ class GameConfigParameterPage {
                 .map(this::displayParameter).collect(Collectors.toMap(GameConfigParameter::name, Function.identity()));
     }
 
+    @ModelData("destroyerParameters")
+    Map<String, GameConfigParameter> destroyerParameters() {
+        return configuration.findAll().stream().filter(p -> p.group() == GameConfigParameterGroup.DESTROYER_BOT)
+                .map(this::displayParameter).collect(Collectors.toMap(GameConfigParameter::name, Function.identity()));
+    }
+
     @FormData("settings")
     GameSettingsForm settings(@QueryParameter("profile") @NullAllowed String id,
                               @ClientState(DRAFT) @NullAllowed GameSettingsForm draft) {

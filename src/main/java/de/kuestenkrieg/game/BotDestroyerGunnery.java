@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SplittableRandom;
+import de.kuestenkrieg.webapp.gameconfig.DestroyerBotConfig;
 
 /**
  * The bot destroyer's free guns: cannons at ships, flak at aircraft, each with lead and a small spread.
@@ -21,14 +22,9 @@ final class BotDestroyerGunnery {
   static final double CANNON_SPEED = 1455 * TORPEDO_BOAT_MODEL_SCALE;
   private static final double FLAK_GRAVITY = 9.0;
   private static final double CANNON_GRAVITY = 9.8;
-  static final double CANNON_RANGE = 700;
-  static final double FLAK_PLANE_RANGE = 520;
-  private static final double CANNON_SPREAD = 0.008;
-  private static final double FLAK_SPREAD = 0.025;
   private static final double MUZZLE_Y = 1.3 * TORPEDO_BOAT_MODEL_SCALE;
-  /** Cannons fire together in salvos; flak in short bursts. Endless fire was tiring to watch. */
-  static final double SALVO_INTERVAL = 4.0;
-  private static final double SALVO_JITTER = 1.5;
+  // Ranges, spread, salvo pause, traverse share and periscope sighting come from the admin settings
+  // (DestroyerBotConfig, group "Zerstörer-Bot-Schützen"). Cannons fire in salvos, flak in short bursts.
   private static final double SALVO_RETRY = 1.0;
   /** Within a salvo the cannons fire one after another, 0.1 to 0.3 s apart. */
   static final double SALVO_STAGGER_MIN = 0.1, SALVO_STAGGER_MAX = 0.3;
@@ -54,8 +50,6 @@ final class BotDestroyerGunnery {
   static final double FLAK_CYCLE = 4.0;
   static final double FLAK_BURST = 1.2;
   private static final double SIGHT_STEP = 12;
-  // Share of the bots' periscope sighting range at which the guns open fire.
-  static final double PERISCOPE_SIGHT_FACTOR = 0.7;
 
   /** Gun position on the hull (model units: x to starboard, z forward). */
   private record Mount(double x, double z) {}
@@ -97,12 +91,12 @@ final class BotDestroyerGunnery {
   }
 
   /** One axis of one gun for one tick, as a person holding a key: the angle actually turned. */
-  static double turn(double error, double[] key, int axis, Traverse traverse, double dt) {
+  static double turn(double error, double[] key, int axis, Traverse traverse, double factor, double dt) {
     double direction = Math.signum(error);
     if (direction == 0) { key[axis] = 0; key[axis + 1] = 0; return 0; }
     if (direction != key[axis + 1]) { key[axis] = 0; key[axis + 1] = direction; }
-    double speed = traverse.speed(key[axis]);
-    if (key[axis] > 0 && Math.abs(error) < speed * RELEASE_LEAD) { key[axis] = 0; speed = traverse.fine(); }
+    double speed = traverse.speed(key[axis]) * factor;
+    if (key[axis] > 0 && Math.abs(error) < speed * RELEASE_LEAD) { key[axis] = 0; speed = traverse.fine() * factor; }
     key[axis] += dt;
     return direction * Math.min(Math.abs(error), speed * dt);
   }
@@ -118,14 +112,15 @@ final class BotDestroyerGunnery {
     state.updatedAt = now;
     if (!ship.isOnSurface()) { session.botSalvoQueue.remove(ship.id()); return; }
     WorldMap world = session.worldMap();
+    DestroyerBotConfig config = session.runtimeConfig().destroyerBot();
     if (now >= state.targetsAt) {
       // Flak only at aircraft: a stream of flak at ships hits little and every shell that falls into
       // the sea runs on until its lifetime ends, costing hit tests on every tick.
-      state.surface = surfaceTarget(ship, goalTarget, candidates, world);
-      state.plane = visibleEnemy(ship, null, candidates, true, FLAK_PLANE_RANGE, world);
+      state.surface = surfaceTarget(ship, goalTarget, candidates, world, config);
+      state.plane = visibleEnemy(ship, null, candidates, true, config.flakRange(), world, config);
       state.targetsAt = now + TARGET_REFRESH;
     }
-    if (state.surface != null && !shootableShip(ship, state.surface)) state.surface = null;
+    if (state.surface != null && !shootableShip(ship, state.surface, config)) state.surface = null;
     if (state.plane != null && !"active".equals(state.plane.state())) state.plane = null;
 
     Map<String, Double> queue = session.botSalvoQueue.get(ship.id());
@@ -134,7 +129,7 @@ final class BotDestroyerGunnery {
       if (queue == null) session.botSalvoQueue.remove(ship.id());
       else session.botSalvoQueue.put(ship.id(), queue);
       session.botCannonSalvoAt.put(ship.id(), now + (queue != null
-          ? SALVO_INTERVAL + Math.abs(Math.sin(now * 7.1 + ship.id().hashCode())) * SALVO_JITTER : SALVO_RETRY));
+          ? config.salvoInterval() + Math.abs(Math.sin(now * 7.1 + ship.id().hashCode())) * config.salvoJitter() : SALVO_RETRY));
     }
     if (queue != null && state.surface == null) { session.botSalvoQueue.remove(ship.id()); queue = null; }
     double phase = Math.abs(Math.sin(ship.id().hashCode())) * FLAK_CYCLE;
@@ -149,8 +144,8 @@ final class BotDestroyerGunnery {
       double[] goal = wanted.orElse(new double[] {Destroyer.restYaw(mount), Destroyer.restPitch(mount)});
       double[] key = state.keys.computeIfAbsent(mount, m -> new double[4]);
       double yaw = MathSupport.normalizeAngle(aim[0]
-          + turn(MathSupport.normalizeAngle(goal[0] - aim[0]), key, 0, flak ? FLAK_AXIS : CANNON_YAW, dt));
-      double pitch = aim[1] + turn(goal[1] - aim[1], key, 2, flak ? FLAK_AXIS : CANNON_PITCH, dt);
+          + turn(MathSupport.normalizeAngle(goal[0] - aim[0]), key, 0, flak ? FLAK_AXIS : CANNON_YAW, config.traverseFactor(), dt));
+      double pitch = aim[1] + turn(goal[1] - aim[1], key, 2, flak ? FLAK_AXIS : CANNON_PITCH, config.traverseFactor(), dt);
       ship.aimGun(mount, yaw, pitch);
       if (wanted.isEmpty() || Math.abs(MathSupport.normalizeAngle(goal[0] - yaw)) > AIM_TOLERANCE
           || Math.abs(goal[1] - pitch) > AIM_TOLERANCE) continue;
@@ -184,7 +179,7 @@ final class BotDestroyerGunnery {
     if (!session.botGunReady(ship, mount)) return;
     // Spread derived from ship, gun and game time: serial and parallel simulation stay identical.
     long seed = ship.id().hashCode() * 31L + mount.hashCode() + Double.doubleToLongBits(now);
-    shotFromAim(ship, mount, yaw, pitch, flak, seed).ifPresent(shot -> session.botFireGun(ship, mount, shot));
+    shotFromAim(ship, mount, yaw, pitch, flak, seed, session.runtimeConfig().destroyerBot()).ifPresent(shot -> session.botFireGun(ship, mount, shot));
   }
 
   /** False if land rises above the straight line from the guns to the target: no shots into a hill. */
@@ -206,16 +201,16 @@ final class BotDestroyerGunnery {
   }
 
   /** The bot's chosen enemy, else the nearest enemy ship on the surface in cannon range; both in clear sight. */
-  private static Vehicle surfaceTarget(Vehicle ship, Vehicle goalTarget, List<Vehicle> candidates, WorldMap world) {
-    if (goalTarget != null && shootableShip(ship, goalTarget) && within(ship, goalTarget, CANNON_RANGE) != null
+  private static Vehicle surfaceTarget(Vehicle ship, Vehicle goalTarget, List<Vehicle> candidates, WorldMap world, DestroyerBotConfig config) {
+    if (goalTarget != null && shootableShip(ship, goalTarget, config) && within(ship, goalTarget, config.cannonRange()) != null
         && clearSight(ship, goalTarget, world)) return goalTarget;
-    return visibleEnemy(ship, goalTarget, candidates, false, CANNON_RANGE, world);
+    return visibleEnemy(ship, goalTarget, candidates, false, config.cannonRange(), world, config);
   }
 
   /** Ships on the surface; a periscope only once the gunners can really make it out (see periscopeSighted). */
-  private static boolean shootableShip(Vehicle ship, Vehicle target) {
+  private static boolean shootableShip(Vehicle ship, Vehicle target, DestroyerBotConfig config) {
     return "active".equals(target.state()) && !target.teamId().equals(ship.teamId())
-        && !target.isScoutPlane() && (target.isOnSurface() || periscopeSighted(ship, target));
+        && !target.isScoutPlane() && (target.isOnSurface() || periscopeSighted(ship, target, config));
   }
 
   /**
@@ -223,6 +218,10 @@ final class BotDestroyerGunnery {
    * without the tracking bonus and shortened further: a careful submarine gets close enough to attack.
    */
   static boolean periscopeSighted(Vehicle ship, Vehicle target) {
+    return periscopeSighted(ship, target, DestroyerBotConfig.defaults());
+  }
+
+  static boolean periscopeSighted(Vehicle ship, Vehicle target, DestroyerBotConfig config) {
     if (!target.isSubmarine() || target.isOnSurface() || periscopeTop(target) <= 0) return false;
     double dx = target.position().x() - ship.position().x(), dz = target.position().z() - ship.position().z();
     double distance = Math.hypot(dx, dz);
@@ -230,7 +229,7 @@ final class BotDestroyerGunnery {
     double forward = (dx * Math.sin(ship.heading()) + dz * Math.cos(ship.heading())) / distance;
     if (forward < 0) return false;
     double directionFactor = .3 + (BOT_PERISCOPE_AHEAD_FACTOR - .3) * MathSupport.clamp(forward, 0, 1);
-    return distance <= GameSession.botPeriscopeRamDetectionRange(target) * directionFactor * PERISCOPE_SIGHT_FACTOR;
+    return distance <= GameSession.botPeriscopeRamDetectionRange(target) * directionFactor * config.periscopeSightFactor();
   }
 
   private static double periscopeTop(Vehicle target) {
@@ -245,10 +244,11 @@ final class BotDestroyerGunnery {
   }
 
   /** Nearest first; the sight test runs only until one target is free. */
-  private static Vehicle visibleEnemy(Vehicle ship, Vehicle skip, List<Vehicle> candidates, boolean planes, double range, WorldMap world) {
+  private static Vehicle visibleEnemy(Vehicle ship, Vehicle skip, List<Vehicle> candidates, boolean planes, double range, WorldMap world,
+                                      DestroyerBotConfig config) {
     return candidates.stream()
         .filter(v -> v != skip && "active".equals(v.state()) && !v.teamId().equals(ship.teamId()))
-        .filter(v -> planes ? v.isScoutPlane() : shootableShip(ship, v))
+        .filter(v -> planes ? v.isScoutPlane() : shootableShip(ship, v, config))
         .filter(v -> ship.position().distanceTo(v.position()) <= range)
         .sorted(Comparator.comparingDouble(v -> ship.position().distanceTo(v.position())))
         .filter(v -> clearSight(ship, v, world))
@@ -257,7 +257,8 @@ final class BotDestroyerGunnery {
 
   /** Lead for the target's course and the shell's flight time; elevation for the drop, then spread. */
   static Optional<FlakFireRequest> shot(Vehicle ship, String mount, Vehicle target, boolean flak, long seed) {
-    return solution(ship, mount, target, flak).flatMap(aim -> shotFromAim(ship, mount, aim[0], aim[1], flak, seed));
+    return solution(ship, mount, target, flak)
+        .flatMap(aim -> shotFromAim(ship, mount, aim[0], aim[1], flak, seed, DestroyerBotConfig.defaults()));
   }
 
   /** Where the gun must point to hit (yaw relative to the bow, pitch), if it can bear at all. */
@@ -286,7 +287,8 @@ final class BotDestroyerGunnery {
   }
 
   /** The shell as the gun points now, with the spread of a real gun. */
-  static Optional<FlakFireRequest> shotFromAim(Vehicle ship, String mount, double aimYaw, double aimPitch, boolean flak, long seed) {
+  static Optional<FlakFireRequest> shotFromAim(Vehicle ship, String mount, double aimYaw, double aimPitch, boolean flak, long seed,
+                                               DestroyerBotConfig config) {
     Mount m = MOUNTS.get(mount);
     if (m == null) return Optional.empty();
     double heading = ship.heading();
@@ -294,7 +296,7 @@ final class BotDestroyerGunnery {
     double speed = flak ? FLAK_SPEED : CANNON_SPEED;
     double shipVx = Math.sin(heading) * ship.speed(), shipVz = Math.cos(heading) * ship.speed();
     SplittableRandom random = new SplittableRandom(seed);
-    double spread = flak ? FLAK_SPREAD : CANNON_SPREAD;
+    double spread = flak ? config.flakSpread() : config.cannonSpread();
     double relativeYaw = MathSupport.normalizeAngle(aimYaw + random.nextGaussian() * spread);
     double pitch = aimPitch + random.nextGaussian() * spread * 0.5;
     if (!inArc(mount, relativeYaw)) return Optional.empty();

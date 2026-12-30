@@ -32,6 +32,7 @@ class GameConfigRuntimeTest {
         schema.seedAimError(ddl);
         schema.seedSubmarineBot(ddl);
         schema.seedMagneticPistol(ddl);
+        schema.seedDestroyerBotGunners(ddl);
         if (includeFleet) { schema.seedFleetSizes(ddl); schema.seedFleetVehicleTypes(ddl); }
         ddl.execute();
         var rows = new ArrayList<GameConfigParameterEntity>();

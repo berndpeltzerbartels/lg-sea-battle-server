@@ -142,6 +142,43 @@ class BotDestroyerTest {
   }
 
   @Test
+  void theAdminValuesSetTheGunnersRangeAndTraverse() {
+    var base = de.kuestenkrieg.webapp.gameconfig.GameRuntimeConfig.defaults();
+    var slow = new de.kuestenkrieg.webapp.gameconfig.DestroyerBotConfig(700, 520, .008, .025, 4, 1.5, .5, .7);
+    var halfSpeed = new GameSession(duel(), () -> new de.kuestenkrieg.webapp.gameconfig.GameRuntimeConfig(
+        base.torpedoBoatBot(), base.submarineBot(), base.fleetSize(), slow));
+    var full = new GameSession(duel());
+    double[] turned = new double[2];
+    int i = 0;
+    for (var session : List.of(full, halfSpeed)) {
+      var destroyer = (Destroyer) session.calculationShips().stream().filter(v -> v.id().equals("light-1")).findFirst().orElseThrow();
+      var enemy = session.calculationShips().stream().filter(v -> v.id().equals("dark-1")).findFirst().orElseThrow();
+      double start = destroyer.gunAim("cannon")[0];
+      for (int tick = 0; tick < 10; tick++) {
+        session.updateIdle(.1, new RadarService(), new NavigationService(), session.worldMap());
+        BotDestroyerGunnery.fire(session, destroyer, enemy, Set.of(), List.of(destroyer, enemy));
+      }
+      turned[i++] = Math.abs(MathSupport.normalizeAngle(destroyer.gunAim("cannon")[0] - start));
+    }
+    assertTrue(turned[0] > 0, "The bow cannon comes round");
+    assertEquals(turned[0] / 2, turned[1], turned[0] * .05, "Factor 0.5 turns the guns at half the human speed");
+
+    var shortRange = new de.kuestenkrieg.webapp.gameconfig.DestroyerBotConfig(300, 520, .008, .025, 4, 1.5, 1, .7);
+    var blind = new GameSession(duel(), () -> new de.kuestenkrieg.webapp.gameconfig.GameRuntimeConfig(
+        base.torpedoBoatBot(), base.submarineBot(), base.fleetSize(), shortRange));
+    var destroyer = (Destroyer) blind.calculationShips().stream().filter(v -> v.id().equals("light-1")).findFirst().orElseThrow();
+    var enemy = blind.calculationShips().stream().filter(v -> v.id().equals("dark-1")).findFirst().orElseThrow();
+    for (int tick = 0; tick < 60; tick++) {
+      blind.updateIdle(.1, new RadarService(), new NavigationService(), blind.worldMap());
+      BotDestroyerGunnery.fire(blind, destroyer, enemy, Set.of(), List.of(destroyer, enemy));
+    }
+    assertTrue(blind.snapshot().weaponShots().isEmpty(), "An enemy 400 away is out of a 300 cannon range");
+    assertThrows(IllegalArgumentException.class,
+        () -> new de.kuestenkrieg.webapp.gameconfig.DestroyerBotConfig(700, 520, .008, .025, 4, 1.5, 1.2, .7),
+        "Bot guns never turn faster than a human");
+  }
+
+  @Test
   void theCannonLeadsAMovingTargetSoTheShellMeetsIt() {
     var session = new GameSession(duel());
     var destroyer = session.calculationShips().stream().filter(v -> v.id().equals("light-1")).findFirst().orElseThrow();

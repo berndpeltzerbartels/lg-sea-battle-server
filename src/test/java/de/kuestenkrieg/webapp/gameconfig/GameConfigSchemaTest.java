@@ -124,6 +124,24 @@ class GameConfigSchemaTest {
         }
     }
 
+    @Test void destroyerGunnersSeedTodaysValuesOnceAndKeepEdits() throws Exception {
+        var source=database();create(source);seed(source);
+        for(int pass=0;pass<2;pass++) {
+            var ddl=new DDL(source);new GameConfigSchema().seedDestroyerBotGunners(ddl);ddl.execute();
+            if(pass==0) try(var connection=source.getConnection();var statement=connection.createStatement()) {
+                statement.executeUpdate("update game_config_parameters set parameter_value='0.6' where id='DESTROYER_BOT.TRAVERSE_FACTOR'");
+            }
+        }
+        try(var connection=source.getConnection();var statement=connection.createStatement()) {
+            try(var result=statement.executeQuery("select count(*) from game_config_parameters where parameter_group='DESTROYER_BOT'")) {
+                assertTrue(result.next());assertEquals(8,result.getInt(1));
+            }
+            try(var result=statement.executeQuery("select parameter_value from game_config_parameters where id='DESTROYER_BOT.TRAVERSE_FACTOR'")) {
+                assertTrue(result.next());assertEquals("0.6",result.getString(1));
+            }
+        }
+    }
+
     @Test void upgradingSeedsBothFleetSizesWithoutOverwritingChanges() throws Exception {
         var source = database(); create(source); seed(source);
         var ddl = new DDL(source); new GameConfigSchema().seedFleetSizes(ddl); ddl.execute();
