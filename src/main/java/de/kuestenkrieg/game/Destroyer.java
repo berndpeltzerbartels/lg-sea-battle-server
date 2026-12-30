@@ -10,7 +10,7 @@ import java.util.List;
 public final class Destroyer extends TorpedoBoat {
   public static final String TYPE = "destroyer";
   /** Extra gun stations, in the order of {@link #extraGunAimsValue()}. */
-  public static final List<String> EXTRA_GUNS = List.of("cannon-aft", "flak-aft", "cannon-mid-port", "cannon-mid-starboard");
+  public static final List<String> EXTRA_GUNS = List.of("cannon-aft", "flak-aft", "cannon-mid");
   private final double[] extraAims = new double[EXTRA_GUNS.size() * 2];
 
   public Destroyer(String id, String team, Vector2 position, double heading, String controller) {
@@ -42,6 +42,12 @@ public final class Destroyer extends TorpedoBoat {
     return accelerating ? .15 : .14;
   }
 
+  /** The bot's helmsman turns the wheel like a player holding the rudder key (client: 60 degrees/s). */
+  @Override
+  protected double wheelDegreesPerSecond() {
+    return isBotControlled() ? BotHelm.Helmsman.RUDDER_RATE : 0;
+  }
+
   @Override
   protected double turnResponse() {
     return .8;
@@ -59,13 +65,12 @@ public final class Destroyer extends TorpedoBoat {
 
   /**
    * Where an idle gun points, never at the superstructure: the aft guns look astern, the forward
-   * guns ahead, the two mid cannons between the funnels 45 degrees ahead over their own side
+   * guns ahead, the mid cannon between the funnels abeam to starboard
    * (client: destroyerGunRestYaw).
    */
   public static double restYaw(String station) {
     if ("cannon-aft".equals(station) || "flak-aft".equals(station)) return Math.PI;
-    if ("cannon-mid-port".equals(station)) return -Math.PI / 4;
-    return "cannon-mid-starboard".equals(station) ? Math.PI / 4 : 0;
+    return "cannon-mid".equals(station) ? Math.PI / 2 : 0;
   }
 
   /** The aft flak rests slightly raised, clear of the aft deckhouse; the other guns rest flat. */
@@ -78,6 +83,22 @@ public final class Destroyer extends TorpedoBoat {
     if (index < 0) throw new IllegalArgumentException("Unknown destroyer gun " + station);
     extraAims[index * 2] = MathSupport.normalizeAngle(yaw);
     extraAims[index * 2 + 1] = pitch;
+  }
+
+  /** Current yaw (relative to the bow) and pitch of a gun station. */
+  double[] gunAim(String station) {
+    if ("flak".equals(station)) return new double[] {flakYawValue(), flakPitchValue()};
+    if ("cannon".equals(station)) return new double[] {cannonYawValue(), cannonPitchValue()};
+    int index = EXTRA_GUNS.indexOf(station);
+    if (index < 0) throw new IllegalArgumentException("Unknown destroyer gun " + station);
+    return new double[] {extraAims[index * 2], extraAims[index * 2 + 1]};
+  }
+
+  /** Points a gun station; same as a gunner's aim report. */
+  void aimGun(String station, double yaw, double pitch) {
+    if ("flak".equals(station)) flakAim(yaw, pitch);
+    else if ("cannon".equals(station)) cannonAim(yaw, pitch);
+    else extraGunAim(station, yaw, pitch);
   }
 
   void copyExtraGunAims(Destroyer other) {

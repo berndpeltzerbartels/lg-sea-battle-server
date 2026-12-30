@@ -35,6 +35,8 @@ public final class TorpedoBoatBotCalculation implements VehicleBotCalculation<To
 
   static int attackEngineOrder(TorpedoBoat boat, Vehicle target, double distance, double targetBearing,
                                BotCombatConfig config) {
+    // The destroyer neither rams nor runs in for torpedoes: always full ahead on long, straight legs.
+    if (boat instanceof Destroyer) return ENGINE_FULL;
     boolean humanTarget = target != null && target.isHumanControlled();
     if (target == null) return ENGINE_HALF; // Map-centre patrol stays relaxed.
     if (!humanTarget) {

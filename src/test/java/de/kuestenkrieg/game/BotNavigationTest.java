@@ -144,7 +144,7 @@ class BotNavigationTest {
 
     @Test void islandCornerChoosesTheShortTurnBackRatherThanFollowingTheLongForwardCoast() {
         // North is ahead. The island extends much farther north; its southern end is just behind us.
-        Vehicle ship = boat("corner", -65, -150, 0, 0);
+        Vehicle ship = boat("corner", -80, -150, 0, 0); // Whole hull clear of the coast.
         Landmass island = new Landmass("island", "long-island", 0, 0, 80, 220, 80, 220, 96, 264,
                 null, 1, null, null, null, List.of(), List.of(), List.of());
         WorldMap map = new WorldMap(3, List.of(island));

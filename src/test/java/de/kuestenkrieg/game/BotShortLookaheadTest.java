@@ -7,8 +7,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class BotShortLookaheadTest {
     private final NavigationService navigation = new NavigationService();
     private final WorldMap water = new WorldMap(87001, List.of());
-    private WorldMap island() {
-        return new WorldMap(87001,List.of(new Landmass("island","between-coarse-samples",0,40,6,4,6,4,7.2,4.8,
+    // Between the coarse route samples (every ROUTE_RANGE / 8 = 47), outside the hull probes of
+    // the samples at 0 and 47 (bow +14.7, stern -3), and inside the forward check.
+    private WorldMap island() { return island(30); }
+    private WorldMap island(double z) {
+        return new WorldMap(87001,List.of(new Landmass("island","between-coarse-samples",0,z,6,4,6,4,7.2,4.8,
                 null,1,null,null,null,List.of(),List.of(),List.of())));
     }
     @Test void halfSecondSlotIsAdditionalAndDoesNotCoincideWithTheExistingPlanningSlots() {
@@ -38,7 +41,8 @@ class BotShortLookaheadTest {
         assertNotNull(plan.near);
     }
     @Test void actualBoatTurnsBeforeReachingTheSmallIslandWithoutReversing() {
-        var map=island();var radar=new RadarService();
+        // Far enough for the full-length bow probe to see it while the boat can still turn away.
+        var map=island(60);var radar=new RadarService();
         var session=new GameSession(new GameSetup("short-lookahead",map,List.of(
                 new FleetSetup("light",List.of(new VehicleSetup("boat","light",new Vector2(0,0),0,"bot",2,0,9999,"torpedo-boat",0))),
                 new FleetSetup("dark",List.of(new VehicleSetup("enemy","dark",new Vector2(0,600),0,"scenario",2,0,9999,"torpedo-boat",0)))),List.of()));
@@ -48,7 +52,7 @@ class BotShortLookaheadTest {
             var boat=session.snapshot().ships().stream().filter(s->s.id().equals("boat")).findFirst().orElseThrow();
             assertTrue(boat.engineOrder()>=2,"The early check must avoid having to back out");
             assertFalse(navigation.isShipBlocked(new Vector2(boat.x(),boat.z()),boat.heading(),map));
-            if(boat.z()<25&&Math.abs(boat.heading())>.05)turned=true;
+            if(boat.z()<45&&Math.abs(boat.heading())>.05)turned=true;
             furthest=Math.max(furthest,Math.hypot(boat.x(),boat.z()));
         }
         assertTrue(turned);assertTrue(furthest>100);

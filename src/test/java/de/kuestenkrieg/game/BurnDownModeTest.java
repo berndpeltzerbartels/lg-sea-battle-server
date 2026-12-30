@@ -102,12 +102,14 @@ class BurnDownModeTest {
         var session = new GameSession(new GameSetup("islands",original.worldMap(),original.fleets(),original.respawnCandidates()),()->config);
         session.configureRound(GameMode.BURN_DOWN,Map::of);
         for (String team : List.of("light","dark")) {
-            for (String type : List.of("torpedo-boat","submarine","scout-plane")) {
-                assertEquals(size.count(team,type),session.snapshot().ships().stream()
+            for (String type : List.of("torpedo-boat","destroyer","submarine","scout-plane")) {
+                assertEquals(FleetPopulation.slots(size,team,type),session.snapshot().ships().stream()
                         .filter(v -> v.teamId().equals(team) && v.vehicleType().equals(type)).count(),team+" "+type);
             }
         }
         assertEquals(9,session.snapshot().ships().size());
+        assertEquals(0,FleetPopulation.slots(size,"light","destroyer"),"One boat stays an ordinary boat for people");
+        assertEquals(1,FleetPopulation.slots(size,"dark","destroyer"),"From two boats on, one is the bot destroyer");
     }
 
     @Test void endlessStillReplacesDestroyedBoats() throws Exception {

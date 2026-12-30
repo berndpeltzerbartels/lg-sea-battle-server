@@ -88,14 +88,29 @@ final class WaterBotNavigation {
     BotTorpedoAim aim = contact == null || !session.botMayTorpedo(vehicle, contact)
         ? null : BotTorpedoAim.forTarget(vehicle, contact, config.fireMaxRange(), session.botAimErrorAngle(vehicle, contact));
     boolean routeUpdated = intent.routeUpdated();
+    boolean gunnery = vehicle instanceof Destroyer && contact != null;
+    if (!gunnery) plan.gunneryWaypoint = null;
     if (routeUpdated) {
       BotNavigation.Course desired = courseForGoal(vehicle, contact, goal, attackSpeed);
-      if (aim != null) desired = new BotNavigation.Course(aim.heading(), desired.engineOrder());
       Vector2 destination = new Vector2(goal.x(), goal.z());
-      if (aim != null) destination = vehicle.position().add(Vector2.fromHeading(aim.heading())
-          .scale(vehicle.position().distanceTo(destination)));
+      if (gunnery) {
+        // The destroyer fights with its guns: it keeps its distance and turns its broadside to the enemy.
+        // It steers for a distant point and keeps it, instead of setting a new one every second:
+        // only when that point is close, or the wanted course has moved far from it, is a new one set.
+        double heading = gunneryHeading(vehicle, contact.position());
+        Vector2 kept = plan.gunneryWaypoint;
+        if (kept == null || vehicle.position().distanceTo(kept) < GUNNERY_WAYPOINT_RENEW
+            || Math.abs(MathSupport.normalizeAngle(bearing(vehicle.position(), kept) - heading)) > GUNNERY_WAYPOINT_KEEP)
+          plan.gunneryWaypoint = vehicle.position().add(Vector2.fromHeading(heading).scale(GUNNERY_ROUTE_LENGTH));
+        destination = plan.gunneryWaypoint;
+        desired = new BotNavigation.Course(bearing(vehicle.position(), destination), desired.engineOrder());
+      } else if (aim != null) {
+        desired = new BotNavigation.Course(aim.heading(), desired.engineOrder());
+        destination = vehicle.position().add(Vector2.fromHeading(aim.heading())
+            .scale(vehicle.position().distanceTo(destination)));
+      }
       plan.planRoute(vehicle, destination, desired.engineOrder(), navigationService, worldMap);
-      plan.directAttackRoute = aim != null && plan.route != null
+      plan.directAttackRoute = !gunnery && aim != null && plan.route != null
           && Math.abs(MathSupport.normalizeAngle(plan.route.heading() - aim.heading())) < 1e-9;
       if (plan.directAttackRoute) plan.route = new BotNavigation.Course(aim.heading(), plan.route.engineOrder());
     }
@@ -107,8 +122,7 @@ final class WaterBotNavigation {
     // Emergency rules have highest priority. They never overwrite a stored route/encounter plan.
     if (vehicle.hasGlancingRamBackoff(session.nowSeconds)) {
       boolean rearBlocked =
-          navigationService.isShipMovementBlocked(
-                  vehicle.position(), vehicle.heading(), -1, worldMap)
+          navigationService.isShipMovementBlocked(vehicle, vehicle.position(), vehicle.heading(), -1, worldMap)
               || !BotNavigation.reverseTrafficClear(vehicle, waterVehicles)
               || !reverseWreckClear(vehicle, wreckObstacles);
       if (rearBlocked) {
@@ -149,16 +163,59 @@ final class WaterBotNavigation {
       int order =
           plan.acceleration.order(
               selected.engineOrder(), vehicle.speed(), session.nowSeconds, ordinary);
-      vehicle.applyCommand(
-          order,
+      int rudder =
           aim != null && plan.directAttackRoute && selected == plan.route
               ? BotHelm.aimRudder(vehicle.heading(), vehicle.turnVelocity(), vehicle.speed(), aim, config)
+              : gunnery && selected == plan.route
+              ? BotHelm.gentleRudder(vehicle.heading(), vehicle.turnVelocity(), vehicle.speed(), selected.heading())
               : BotHelm.rudder(
-                  vehicle.heading(), vehicle.turnVelocity(), vehicle.speed(), selected.heading()));
+                  vehicle.heading(), vehicle.turnVelocity(), vehicle.speed(), selected.heading());
+      // The destroyer's helmsman holds a rudder angle instead of correcting every tick; evasion asks for
+      // its angle at once. Either way the wheel turns at a person's speed (Destroyer.wheelDegreesPerSecond).
+      if (vehicle instanceof Destroyer) {
+        if (urgent == null && aircraft == null) rudder = plan.helmsman.hold(rudder, session.nowSeconds);
+        else plan.helmsman.release(rudder);
+      }
+      vehicle.applyCommand(order, rudder);
     }
     else vehicle.applyCommand(ENGINE_STOP, 0);
     // Reuse the staggered one-second route slot; blocked shots must not rescan terrain every tick.
     if (contact != null && routeUpdated) fireBotWeapons(vehicle, contact, aim);
+  }
+
+  static final double GUNNERY_CLOSE_RANGE = 300;
+  static final double GUNNERY_FAR_RANGE = 480;
+  private static final double GUNNERY_APPROACH_RANGE = 700;
+  private static final double GUNNERY_ROUTE_LENGTH = 600;
+  /** A kept gunnery waypoint is renewed when nearer than this, or when the wanted course is this far off. */
+  static final double GUNNERY_WAYPOINT_RENEW = 150;
+  static final double GUNNERY_WAYPOINT_KEEP = Math.toRadians(30);
+
+  private static double bearing(Vector2 from, Vector2 to) {
+    return Math.atan2(to.x() - from.x(), to.z() - from.z());
+  }
+  /** Course errors below this keep the destroyer on its straight line. */
+  static final double GUNNERY_STEADY_COURSE = Math.toRadians(14);
+
+  /**
+   * The angle to the bearing grows smoothly with closeness: far off it approaches at 25 degrees,
+   * at gun range it runs across the bearing, close in it opens the range at 130 degrees. The side
+   * nearer the current heading is kept, and small errors keep the course, so it runs straight lines.
+   */
+  double gunneryHeading(SurfaceVehicle vehicle, Vector2 enemy) {
+    double bearing = bearingTo(vehicle, enemy);
+    double distance = vehicle.position().distanceTo(enemy);
+    double offset;
+    if (distance >= GUNNERY_APPROACH_RANGE) offset = Math.toRadians(25);
+    else if (distance >= GUNNERY_FAR_RANGE) offset = Math.toRadians(25) + (GUNNERY_APPROACH_RANGE - distance)
+        / (GUNNERY_APPROACH_RANGE - GUNNERY_FAR_RANGE) * Math.toRadians(65);
+    else if (distance >= GUNNERY_CLOSE_RANGE) offset = Math.PI / 2;
+    else offset = Math.PI / 2 + Math.min(1, (GUNNERY_CLOSE_RANGE - distance) / 100) * Math.toRadians(40);
+    double left = MathSupport.normalizeAngle(bearing - offset), right = MathSupport.normalizeAngle(bearing + offset);
+    double heading = Math.abs(MathSupport.normalizeAngle(left - vehicle.heading()))
+        <= Math.abs(MathSupport.normalizeAngle(right - vehicle.heading())) ? left : right;
+    return Math.abs(MathSupport.normalizeAngle(heading - vehicle.heading())) < GUNNERY_STEADY_COURSE
+        ? vehicle.heading() : heading;
   }
 
   private double bearingTo(SurfaceVehicle vehicle, Vector2 position) {
@@ -228,14 +285,13 @@ final class WaterBotNavigation {
     Vector2 nearLookAhead = vehicle.position().add(forward.scale(4));
     Vector2 farLookAhead = vehicle.position().add(forward.scale(lookAheadDistance));
     boolean blockedHere =
-        navigationService.isShipBlocked(vehicle.position(), vehicle.heading(), worldMap);
+        navigationService.isShipBlocked(vehicle, vehicle.position(), vehicle.heading(), worldMap);
     boolean blockedNear =
-        navigationService.isShipBlocked(nearLookAhead, vehicle.heading(), worldMap);
+        navigationService.isShipBlocked(vehicle, nearLookAhead, vehicle.heading(), worldMap);
     boolean blockedAhead =
         blockedNear
-            || navigationService.isShipBlocked(
-                vehicle.position().add(forward.scale(14)), vehicle.heading(), worldMap)
-            || navigationService.isShipBlocked(farLookAhead, vehicle.heading(), worldMap);
+            || navigationService.isShipBlocked(vehicle, vehicle.position().add(forward.scale(14)), vehicle.heading(), worldMap)
+            || navigationService.isShipBlocked(vehicle, farLookAhead, vehicle.heading(), worldMap);
 
     if (session.nowSeconds < vehicle.botReverseUntil && !blockedHere && !blockedNear) {
       vehicle.botReverseUntil = 0;
@@ -248,8 +304,7 @@ final class WaterBotNavigation {
     }
     // A failed reverse is a new situation: discard the old heading and plan farther once.
     if ((session.nowSeconds < vehicle.botReverseUntil || vehicle.speed() < -.5)
-        && navigationService.isShipMovementBlocked(
-            vehicle.position(), vehicle.heading(), -1, worldMap)) {
+        && navigationService.isShipMovementBlocked(vehicle, vehicle.position(), vehicle.heading(), -1, worldMap)) {
       vehicle.botReverseUntil = 0;
       vehicle.botEscapeHeading =
           chooseSafeEscapeHeading(vehicle, navigationService, worldMap, true);
@@ -263,8 +318,7 @@ final class WaterBotNavigation {
     // Back away before attempting the turn, and finish that manoeuvre before chasing again.
     if ((session.nowSeconds < vehicle.botReverseUntil
             || (blockedNear && Math.abs(vehicle.speed()) < .5))
-        && !navigationService.isShipMovementBlocked(
-            vehicle.position(), vehicle.heading(), -1, worldMap)) {
+        && !navigationService.isShipMovementBlocked(vehicle, vehicle.position(), vehicle.heading(), -1, worldMap)) {
       double safeHeading = retainedEscapeHeading(vehicle, navigationService, worldMap);
       if (session.nowSeconds >= vehicle.botReverseUntil)
         vehicle.botReverseUntil = session.nowSeconds + 2;
@@ -273,11 +327,9 @@ final class WaterBotNavigation {
 
     if (blockedHere) {
       boolean forwardClear =
-          !navigationService.isShipMovementBlocked(
-              vehicle.position(), vehicle.heading(), EngineOrders.speedFor(ENGINE_SLOW), worldMap);
+          !navigationService.isShipMovementBlocked(vehicle, vehicle.position(), vehicle.heading(), EngineOrders.speedFor(ENGINE_SLOW), worldMap);
       boolean asternClear =
-          !navigationService.isShipMovementBlocked(
-              vehicle.position(),
+          !navigationService.isShipMovementBlocked(vehicle, vehicle.position(),
               vehicle.heading(),
               EngineOrders.speedFor(ENGINE_FULL_ASTERN),
               worldMap);
@@ -358,7 +410,7 @@ final class WaterBotNavigation {
             : new double[] {4, 8, 12, 18, 34, 58, 88, 128, 170};
     for (int index = 0; index < distances.length; index += 1) {
       Vector2 sample = vehicle.position().add(forward.scale(distances[index]));
-      if (navigationService.isShipBlocked(sample, heading, worldMap)) {
+      if (navigationService.isShipBlocked(vehicle, sample, heading, worldMap)) {
         // A clear point beyond an obstruction is not a reachable escape route.
         return -5000 + index * 250;
       }
@@ -426,7 +478,7 @@ final class WaterBotNavigation {
     double[] distances = {28, 55, 92, 138};
     for (double distance : distances) {
       Vector2 sample = vehicle.position().add(forward.scale(distance));
-      if (navigationService.isShipBlocked(sample, heading, worldMap)) {
+      if (navigationService.isShipBlocked(vehicle, sample, heading, worldMap)) {
         return false;
       }
     }

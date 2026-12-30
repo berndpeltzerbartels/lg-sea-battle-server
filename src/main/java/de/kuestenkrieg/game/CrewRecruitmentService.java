@@ -41,7 +41,8 @@ public class CrewRecruitmentService {
                     .filter(s -> "active".equals(s.state()) && Destroyer.isCrewShipType(s.vehicleType())
                             && players.isRegisteredPlayer(s.controlledBy()))
                     .map(s -> List.of(s.id(), s.teamId(), s.controlledBy(), crewNames(s.controlledBy())))
-                    .toList();
+                    .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+            for (var s : game.crewableBotShips()) roster.add(List.of(s.id(), s.teamId(), "bot", botCrewNames(s.id())));
             var view = List.of(roster, List.copyOf(requests.values()), Map.copyOf(retryAfter));
             changed = !view.equals(previousView);
             previousView = view;
@@ -52,7 +53,13 @@ public class CrewRecruitmentService {
     public synchronized List<ShipOption> ships(Account account) {
         var snapshot = refresh();
         boolean pending = requests.values().stream().anyMatch(r -> r.accountId().equals(account.id()) && r.pending());
-        return snapshot.ships().stream().filter(ship -> eligible(ship, account))
+        var botShips = game.crewableBotShips().stream().map(ship -> {
+            boolean full = crew.botShipFull(ship.id());
+            return new ShipOption(ship.id(), ship.teamId(), botCrewNames(ship.id()), full ? "Voll" : "Verfuegbar",
+                    !full && !pending, "Zerstörer (Bot)");
+        });
+        // Ships with a human captain first, then the bot destroyers.
+        return java.util.stream.Stream.concat(snapshot.ships().stream().filter(ship -> eligible(ship, account))
                 .map(ship -> {
                     boolean blocked = retryAfter.containsKey(new RetryKey(account.id(), crew.identity(ship.controlledBy())));
                     var previous = requests.get(key(account.id(), crew.identity(ship.controlledBy())));
@@ -61,7 +68,7 @@ public class CrewRecruitmentService {
                     return new ShipOption(ship.id(), ship.teamId(), crewNames(ship.controlledBy()),
                             status, !blocked && !pending,
                             Destroyer.TYPE.equals(ship.vehicleType()) ? "Zerstörer" : "Torpedoboot");
-                }).toList();
+                }), botShips).toList();
     }
 
     public synchronized List<Request> requests(Account account) {
@@ -76,6 +83,11 @@ public class CrewRecruitmentService {
         }
         if (requests.values().stream().anyMatch(r -> r.accountId().equals(account.id()) && r.pending())) {
             throw new IllegalArgumentException("Es ist bereits eine Anfrage offen.");
+        }
+        var botShip = game.crewableBotShips().stream().filter(s -> s.id().equals(shipId)).findFirst();
+        if (botShip.isPresent()) {
+            joinBotShip(account, botShip.get());
+            return;
         }
         var ship = snapshot.ships().stream().filter(s -> s.id().equals(shipId) && eligible(s, account))
                 .findFirst().orElseThrow(() -> new IllegalArgumentException("Dieses Schiff ist nicht mehr verfuegbar."));
@@ -117,6 +129,25 @@ public class CrewRecruitmentService {
                 accept ? nowMillis() + 120_000 : request.expiresAt()));
         LOG.log(System.Logger.Level.INFO, "Anheueranfrage " + request.id() + ": " + decision);
         if (!accept) retryAfter.put(new RetryKey(request.accountId(), request.crewId()), nowMillis() + 300_000);
+    }
+
+    /** The bot at the helm accepts everyone while a place is free; the gunner joins the ship's colour. */
+    private void joinBotShip(Account account, VehicleSnapshot ship) {
+        if (crew.botShipFull(ship.id())) throw new IllegalArgumentException("Alle Positionen sind belegt.");
+        var previous = accounts.findAccountById(account.id()).orElse(null);
+        var boarded = new Account(account.id(), account.nickname(), account.alias(), ship.teamId(),
+                previous == null ? account.email() : previous.email());
+        var view = crew.joinBotShip(ship.id(), boarded);
+        accounts.saveAccount(boarded);
+        requests.remove(key(account.id(), view.id()));
+        requests.put(key(account.id(), view.id()), new Request(account.id(), ship.id(), "bot", "Angenommen",
+                nowMillis() + 120_000, UUID.randomUUID().toString(), account.nickname(), account.alias(), view.id()));
+        LOG.log(System.Logger.Level.INFO, "Anheuern auf Bot-Zerstoerer " + ship.id());
+    }
+
+    private String botCrewNames(String shipId) {
+        var names = crew.botShipMembers(shipId).stream().map(CrewService.Member::name).toList();
+        return names.isEmpty() ? "Bot" : "Bot, " + String.join(", ", names);
     }
 
     private GameSnapshot refresh() {

@@ -62,7 +62,8 @@ class CrewServiceTest {
         var v = start();
         assertEquals(Math.PI, ship(v.shipId()).flakYaw(), 0.001);
         assertTrue(game.snapshot().ships().stream().anyMatch(s -> "bot".equals(s.controlledBy())));
-        game.snapshot().ships().stream().filter(s -> "bot".equals(s.controlledBy()))
+        // The bot destroyer's forward flak faces ahead; its aft flak covers the stern.
+        game.snapshot().ships().stream().filter(s -> "bot".equals(s.controlledBy()) && !"destroyer".equals(s.vehicleType()))
                 .forEach(s -> assertEquals(Math.PI, s.flakYaw(), 0.001));
     }
 

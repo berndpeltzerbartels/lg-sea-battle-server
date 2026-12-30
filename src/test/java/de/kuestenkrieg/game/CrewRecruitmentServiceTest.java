@@ -143,7 +143,8 @@ class CrewRecruitmentServiceTest {
         String other = captain("ENEMY", "dark", "torpedo-boat");
         String ship = captain("CAP", "light", "torpedo-boat");
         captain("SUB", "light", "submarine");
-        assertEquals(java.util.Set.of(ship, other), new java.util.HashSet<>(service.ships(applicant).stream().map(CrewRecruitmentService.ShipOption::id).toList()));
+        assertEquals(java.util.Set.of(ship, other), new java.util.HashSet<>(service.ships(applicant).stream()
+                .filter(s -> !s.kind().equals("Zerstörer (Bot)")).map(CrewRecruitmentService.ShipOption::id).toList()));
         var before = game.snapshot().ships();
         service.request(applicant, ship);
         assertEquals(before, game.snapshot().ships());

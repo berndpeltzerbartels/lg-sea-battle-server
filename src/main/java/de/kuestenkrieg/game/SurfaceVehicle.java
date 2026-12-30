@@ -72,6 +72,9 @@ public abstract sealed class SurfaceVehicle extends Vehicle permits TorpedoBoat,
     motionStartPosition = position;
     motionStartHeading = heading;
     updateDepth(seconds);
+    double wheel = wheelDegreesPerSecond() * seconds;
+    if (wheel > 0)
+      rudderDegrees += (int) Math.round(MathSupport.clamp(rudderOrder - rudderDegrees, -wheel, wheel));
     Vector2 previous = position;
     double previousSpeed = speed;
     double target = MathSupport.clamp(EngineOrders.speedFor(engineOrder), -maxReverseSpeed(), maxSpeed());
@@ -86,11 +89,18 @@ public abstract sealed class SurfaceVehicle extends Vehicle permits TorpedoBoat,
     turnVelocity += (targetTurn - turnVelocity) * Math.min(1, seconds * turnResponse());
     heading = MathSupport.normalizeAngle(heading + turnVelocity * seconds);
     position = position.add(Vector2.fromHeading(heading).scale(speed * seconds));
-    if (navigation.isShipBlocked(position, heading, world)
-        && navigation.isShipMovementBlocked(position, heading, speed, world)) {
+    boolean blocked = navigation.isShipBlocked(this, position, heading, world);
+    if (blocked && navigation.isShipMovementBlocked(this, position, heading, speed, world)) {
       position = previous;
       speed = Math.min(0, previousSpeed * .15);
       turnVelocity *= .35;
+      blocked = navigation.isShipBlocked(this, position, heading, world);
+    }
+    // A turn swings bow and stern sideways, also when reversing: never swing a clear end onto land.
+    if (blocked && heading != motionStartHeading
+        && !navigation.isShipBlocked(this, position, motionStartHeading, world)) {
+      heading = motionStartHeading;
+      turnVelocity = 0;
     }
   }
 
