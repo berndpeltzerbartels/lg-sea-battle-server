@@ -239,6 +239,12 @@ class GameConfigSchema {
                 "Auf dem Zerstörer eines Spielers bedienen Bots alle Geschütze, an denen kein Mensch steht. Ihre Streuung wird mit diesem Faktor multipliziert: 1 schießt wie die Bots des Bot-Zerstörers, 2 doppelt so ungenau. Ihre Treffer zählen für Schiff und Farbe, nicht für den Spieler persönlich.");
     }
 
+    @Change("018-tighter-destroyer-bot-cannon")
+    void tightenDestroyerBotCannon(DDL ddl) {
+        // The bot cannons hit too rarely; a value changed in the admin is kept.
+        ddl.sql("update game_config_parameters set parameter_value='0.006' where id='DESTROYER_BOT.CANNON_SPREAD' and parameter_value='0.008'");
+    }
+
     private void insertDefault(DDL ddl, String name, GameConfigParameterType type, String value,
                                String title, String description) {
         insertDefault(ddl, GameConfigParameterGroup.TORPEDO_BOAT_BOT, name, type, value, title, description);

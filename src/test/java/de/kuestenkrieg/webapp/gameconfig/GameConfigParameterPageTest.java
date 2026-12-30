@@ -121,7 +121,7 @@ class GameConfigParameterPageTest {
         var service=service();var client=context(service,"ADMIN").openPage("/admin/game-config.html");
         var document=client.getDocument();
         assertEquals(14000,Double.parseDouble(document.getInputElementById("ddCannonRange").getValue()),1e-9);
-        assertEquals(Math.toDegrees(.008),Double.parseDouble(document.getInputElementById("ddCannonSpread").getValue()),1e-9);
+        assertEquals(Math.toDegrees(.006),Double.parseDouble(document.getInputElementById("ddCannonSpread").getValue()),1e-9);
         assertEquals(1,Double.parseDouble(document.getInputElementById("ddTraverseFactor").getValue()));
         document.getInputElementById("profile-name").setValue("Slow gunners");
         document.getInputElementById("ddTraverseFactor").setValue("0.5");

@@ -29,7 +29,7 @@ public record DestroyerBotConfig(
     }
 
     public static DestroyerBotConfig defaults() {
-        return new DestroyerBotConfig(700, 520, 0.008, 0.025, 4.0, 1.5, 1.0, 0.7, 1.0);
+        return new DestroyerBotConfig(700, 520, 0.006, 0.025, 4.0, 1.5, 1.0, 0.7, 1.0);
     }
 
     /** The bot gunners aboard a player's destroyer: their spread scaled by {@link #playerShipSpreadFactor}. */

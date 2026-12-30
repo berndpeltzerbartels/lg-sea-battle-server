@@ -142,6 +142,21 @@ class GameConfigSchemaTest {
         }
     }
 
+    @Test void theTighterBotCannonReplacesOnlyTheOldDefault() throws Exception {
+        for (String before : new String[]{"0.008", "0.012"}) {
+            var source=database();create(source);
+            var ddl=new DDL(source);new GameConfigSchema().seedDestroyerBotGunners(ddl);ddl.execute();
+            try(var connection=source.getConnection();var statement=connection.createStatement()) {
+                statement.executeUpdate("update game_config_parameters set parameter_value='"+before+"' where id='DESTROYER_BOT.CANNON_SPREAD'");
+            }
+            ddl=new DDL(source);new GameConfigSchema().tightenDestroyerBotCannon(ddl);ddl.execute();
+            try(var connection=source.getConnection();var statement=connection.createStatement();
+                var result=statement.executeQuery("select parameter_value from game_config_parameters where id='DESTROYER_BOT.CANNON_SPREAD'")) {
+                assertTrue(result.next());assertEquals(before.equals("0.008")?"0.006":before,result.getString(1));
+            }
+        }
+    }
+
     @Test void upgradingSeedsBothFleetSizesWithoutOverwritingChanges() throws Exception {
         var source = database(); create(source); seed(source);
         var ddl = new DDL(source); new GameConfigSchema().seedFleetSizes(ddl); ddl.execute();
