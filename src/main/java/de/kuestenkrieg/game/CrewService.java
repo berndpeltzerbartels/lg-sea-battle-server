@@ -8,9 +8,9 @@ import java.util.*;
 @Service
 public class CrewService {
     private static final List<String> STATIONS = List.of("bridge", "flak", "cannon", "lookout");
-    /** The destroyer adds a gunner for each extra gun: up to seven aboard, but one person can still take any post. */
+    /** The destroyer adds a gunner for each extra gun: up to eight aboard, but one person can still take any post. */
     private static final List<String> DESTROYER_STATIONS = List.of("bridge", "flak", "cannon", "lookout",
-            "cannon-aft", "flak-aft", "flak-mid");
+            "cannon-aft", "flak-aft", "cannon-mid-port", "cannon-mid-starboard");
 
     private static List<String> stations(Crew c) {
         return Destroyer.TYPE.equals(c.vehicleType) ? DESTROYER_STATIONS : STATIONS;

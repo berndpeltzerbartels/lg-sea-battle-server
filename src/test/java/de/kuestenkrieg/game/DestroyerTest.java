@@ -44,11 +44,11 @@ class DestroyerTest {
   @Test
   void aloneTheCaptainCanTakeEveryDestroyerGunAndEachGunFiresOnItsOwn() {
     String captain = crew.startOwnShip(new Account("cap", "Captain", "CAP", "light", null), "destroyer");
-    for (String station : List.of("flak", "cannon", "lookout", "cannon-aft", "flak-aft", "flak-mid", "bridge"))
+    for (String station : List.of("flak", "cannon", "lookout", "cannon-aft", "flak-aft", "cannon-mid-port", "cannon-mid-starboard", "bridge"))
       assertEquals(station, crew.switchStation(command(captain, station, null)).station());
     var aims = own(captain).extraGunAims();
-    assertEquals(List.of(3.142, 0.0, 3.142, 0.0, 0.4, 0.75), aims.stream().map(v -> Math.abs(v)).toList(),
-        "The aft guns rest astern, the mid flak raised over the forward funnel");
+    assertEquals(List.of(3.142, 0.0, 3.142, 0.12, -0.785, 0.0, 0.785, 0.0), aims,
+        "The aft guns rest astern, the aft flak raised clear of the deckhouse, the mid cannons 45 degrees ahead");
 
     crew.switchStation(command(captain, "cannon-aft", null));
     crew.fire(command(captain, "cannon-aft", shot(captain, 2.5)), "cannon");
@@ -58,30 +58,33 @@ class DestroyerTest {
     crew.fire(command(captain, "cannon", shot(captain, 0.4)), "cannon");
     assertEquals(0.4, own(captain).cannonYaw(), 1e-3, "The forward cannon reloads separately from the aft cannon");
 
-    crew.switchStation(command(captain, "flak-mid", null));
-    crew.fire(command(captain, "flak-mid", shot(captain, 1.2)), "flak");
-    assertEquals(1.2, own(captain).extraGunAims().get(4), 1e-3);
-    assertEquals(0, own(captain).flakYaw(), 1e-9);
+    crew.switchStation(command(captain, "cannon-mid-port", null));
+    crew.fire(command(captain, "cannon-mid-port", shot(captain, -1.2)), "cannon");
+    crew.switchStation(command(captain, "cannon-mid-starboard", null));
+    crew.fire(command(captain, "cannon-mid-starboard", shot(captain, 1.9)), "cannon");
+    assertEquals(-1.2, own(captain).extraGunAims().get(4), 1e-3, "Each mid cannon fires on its own");
+    assertEquals(1.9, own(captain).extraGunAims().get(6), 1e-3);
+    assertEquals(0.4, own(captain).cannonYaw(), 1e-3, "The forward cannon is not moved");
   }
 
   @Test
   void eachShotNamesTheDestroyerGunThatFiredIt() {
     String captain = crew.startOwnShip(new Account("cap", "Captain", "CAP", "light", null), "destroyer");
-    for (String station : List.of("cannon-aft", "cannon", "flak-mid", "flak-aft", "flak")) {
+    for (String station : List.of("cannon-aft", "cannon", "cannon-mid-port", "cannon-mid-starboard", "flak-aft", "flak")) {
       crew.switchStation(command(captain, station, null));
       crew.fire(command(captain, station, shot(captain, 1.6)), station.startsWith("cannon") ? "cannon" : "flak");
     }
-    assertEquals(List.of("cannon-aft", "cannon", "flak-mid", "flak-aft", "flak"),
+    assertEquals(List.of("cannon-aft", "cannon", "cannon-mid-port", "cannon-mid-starboard", "flak-aft", "flak"),
         game.snapshot().weaponShots().stream().map(FlakProjectileSnapshot::mount).toList(),
         "Browsers put flash, smoke and recoil at the gun the server names, not at a guessed one");
   }
 
   @Test
-  void aDestroyerTakesSevenAndATorpedoBoatFour() {
+  void aDestroyerTakesEightAndATorpedoBoatFour() {
     String captain = crew.startOwnShip(new Account("cap", "Captain", "CAP", "light", null), "destroyer");
-    for (int i = 1; i < 7; i++) crew.join(captain, new Account("g" + i, "Gunner" + i, "G" + i, "light", null));
-    assertEquals(7, crew.members(captain).stream().map(CrewService.Member::station).distinct().count());
-    assertThrows(IllegalArgumentException.class, () -> crew.join(captain, new Account("g7", "Gunner7", "G7", "light", null)));
+    for (int i = 1; i < 8; i++) crew.join(captain, new Account("g" + i, "Gunner" + i, "G" + i, "light", null));
+    assertEquals(8, crew.members(captain).stream().map(CrewService.Member::station).distinct().count());
+    assertThrows(IllegalArgumentException.class, () -> crew.join(captain, new Account("g8", "Gunner8", "G8", "light", null)));
 
     String skipper = crew.startOwnShip(new Account("tb", "Skipper", "TB", "light", null), "torpedo-boat");
     assertThrows(IllegalArgumentException.class, () -> crew.switchStation(command(skipper, "cannon-aft", null)));

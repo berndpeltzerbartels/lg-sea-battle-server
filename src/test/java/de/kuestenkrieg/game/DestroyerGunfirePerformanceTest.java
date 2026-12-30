@@ -26,7 +26,7 @@ class DestroyerGunfirePerformanceTest {
 
     private static final Map<String, List<String>> GUNS = Map.of(
             "torpedo-boat", List.of("flak", "cannon"),
-            "destroyer", List.of("flak", "flak-aft", "flak-mid", "cannon", "cannon-aft"));
+            "destroyer", List.of("flak", "flak-aft", "cannon", "cannon-aft", "cannon-mid-port", "cannon-mid-starboard"));
 
     private final RadarService radarService = new RadarService();
     private final NavigationService navigationService = new NavigationService();
