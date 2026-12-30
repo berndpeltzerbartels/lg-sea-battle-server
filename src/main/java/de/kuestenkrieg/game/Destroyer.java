@@ -10,7 +10,7 @@ import java.util.List;
 public final class Destroyer extends TorpedoBoat {
   public static final String TYPE = "destroyer";
   /** Extra gun stations, in the order of {@link #extraGunAimsValue()}. */
-  public static final List<String> EXTRA_GUNS = List.of("cannon-aft", "flak-aft", "flak-mid");
+  public static final List<String> EXTRA_GUNS = List.of("cannon-aft", "flak-aft", "cannon-mid-port", "cannon-mid-starboard");
   private final double[] extraAims = new double[EXTRA_GUNS.size() * 2];
 
   public Destroyer(String id, String team, Vector2 position, double heading, String controller) {
@@ -59,17 +59,18 @@ public final class Destroyer extends TorpedoBoat {
 
   /**
    * Where an idle gun points, never at the superstructure: the aft guns look astern, the forward
-   * guns ahead. The mid flak rests raised, ahead and slightly to starboard, clear of the forward
-   * funnel and the mast (client: destroyerMidFlakRest).
+   * guns ahead, the two mid cannons between the funnels 45 degrees ahead over their own side
+   * (client: destroyerGunRestYaw).
    */
   public static double restYaw(String station) {
     if ("cannon-aft".equals(station) || "flak-aft".equals(station)) return Math.PI;
-    return "flak-mid".equals(station) ? 0.4 : 0;
+    if ("cannon-mid-port".equals(station)) return -Math.PI / 4;
+    return "cannon-mid-starboard".equals(station) ? Math.PI / 4 : 0;
   }
 
-  /** Raised rest of the mid flak; flat for all other guns. */
+  /** The aft flak rests slightly raised, clear of the aft deckhouse; the other guns rest flat. */
   public static double restPitch(String station) {
-    return "flak-mid".equals(station) ? 0.75 : 0;
+    return "flak-aft".equals(station) ? 0.12 : 0;
   }
 
   void extraGunAim(String station, double yaw, double pitch) {

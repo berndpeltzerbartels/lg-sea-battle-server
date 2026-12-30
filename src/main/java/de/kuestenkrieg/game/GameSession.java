@@ -656,7 +656,7 @@ public final class GameSession {
         applyFireFlak(request, shooterPlayerId, "flak");
     }
 
-    /** {@code mount} is the crew station of the firing gun: "flak", or a destroyer's "flak-aft" / "flak-mid". */
+    /** {@code mount} is the crew station of the firing gun: "flak", or a destroyer's "flak-aft". */
     public synchronized void applyFireFlak(FlakFireRequest request, String shooterPlayerId, String mount) {
         Fleet fleet = fleets.get(request.teamId());
         if (mode == GameMode.BURN_DOWN && (!"running".equals(state) || fleet == null || fleet.assignedShip(request.playerId()).isEmpty())) return;
@@ -690,7 +690,7 @@ public final class GameSession {
                 request.vy(),
                 request.vz(),
                 nowSeconds, shooterPlayerId
-        ));
+        ).firedFrom(mount));
         weaponShots.add(flakProjectiles.get(flakProjectiles.size() - 1).snapshot());
     }
 
@@ -736,7 +736,7 @@ public final class GameSession {
                 request.vy(),
                 request.vz(),
                 nowSeconds, shooterPlayerId
-        ));
+        ).firedFrom(mount));
         weaponShots.add(flakProjectiles.get(flakProjectiles.size() - 1).snapshot());
     }
 

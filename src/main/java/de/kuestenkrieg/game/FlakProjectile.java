@@ -29,6 +29,7 @@ final class FlakProjectile {
     private final double firedAtSeconds;
     private double ageSeconds;
     private boolean hitResolved;
+    private String mount;
     private boolean collisionSegment;
     private final double waterEntryAge;
     private final double waterEntryX;
@@ -156,6 +157,12 @@ final class FlakProjectile {
         return id.startsWith("cannon-") ? CANNON_LIFETIME_SECONDS : FLAK_LIFETIME_SECONDS;
     }
 
+    /** Records the crew station of the gun that fired, so browsers show the effect at that gun. */
+    FlakProjectile firedFrom(String mount) {
+        this.mount = mount;
+        return this;
+    }
+
     FlakProjectileSnapshot snapshot() {
         return new FlakProjectileSnapshot(
                 id,
@@ -168,7 +175,8 @@ final class FlakProjectile {
                 MathSupport.round(vy),
                 MathSupport.round(vz),
                 MathSupport.round(firedAtSeconds),
-                shooterPlayerId
+                shooterPlayerId,
+                mount
         );
     }
 }
