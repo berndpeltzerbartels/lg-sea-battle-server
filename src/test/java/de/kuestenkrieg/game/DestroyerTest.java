@@ -65,6 +65,18 @@ class DestroyerTest {
   }
 
   @Test
+  void eachShotNamesTheDestroyerGunThatFiredIt() {
+    String captain = crew.startOwnShip(new Account("cap", "Captain", "CAP", "light", null), "destroyer");
+    for (String station : List.of("cannon-aft", "cannon", "flak-mid", "flak-aft", "flak")) {
+      crew.switchStation(command(captain, station, null));
+      crew.fire(command(captain, station, shot(captain, 1.6)), station.startsWith("cannon") ? "cannon" : "flak");
+    }
+    assertEquals(List.of("cannon-aft", "cannon", "flak-mid", "flak-aft", "flak"),
+        game.snapshot().weaponShots().stream().map(FlakProjectileSnapshot::mount).toList(),
+        "Browsers put flash, smoke and recoil at the gun the server names, not at a guessed one");
+  }
+
+  @Test
   void aDestroyerTakesSevenAndATorpedoBoatFour() {
     String captain = crew.startOwnShip(new Account("cap", "Captain", "CAP", "light", null), "destroyer");
     for (int i = 1; i < 7; i++) crew.join(captain, new Account("g" + i, "Gunner" + i, "G" + i, "light", null));

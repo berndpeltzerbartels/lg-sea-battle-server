@@ -690,7 +690,7 @@ public final class GameSession {
                 request.vy(),
                 request.vz(),
                 nowSeconds, shooterPlayerId
-        ));
+        ).firedFrom(mount));
         weaponShots.add(flakProjectiles.get(flakProjectiles.size() - 1).snapshot());
     }
 
@@ -736,7 +736,7 @@ public final class GameSession {
                 request.vy(),
                 request.vz(),
                 nowSeconds, shooterPlayerId
-        ));
+        ).firedFrom(mount));
         weaponShots.add(flakProjectiles.get(flakProjectiles.size() - 1).snapshot());
     }
 

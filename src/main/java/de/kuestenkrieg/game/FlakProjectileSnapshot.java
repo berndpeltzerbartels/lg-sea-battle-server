@@ -11,6 +11,8 @@ public record FlakProjectileSnapshot(
         double vy,
         double vz,
         double firedAt,
-        String shooterPlayerId
+        String shooterPlayerId,
+        /** Crew station of the gun that fired ("cannon", "cannon-aft", "flak-mid" ...); null for shells without a mount. */
+        String mount
 ) {
 }
