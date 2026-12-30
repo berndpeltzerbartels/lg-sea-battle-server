@@ -188,6 +188,7 @@ final class DefaultGameSetupFactory {
         );
     }
 
+    // Positions keep the whole hull (at TORPEDO_BOAT_SCALE) clear of land.
     private GameSetup explosionDemoSetup() {
         WorldMap worldMap = worldMapService.world();
         return new GameSetup(
@@ -199,9 +200,9 @@ final class DefaultGameSetupFactory {
                                 ship("red-2", "red", 70, -540, Math.PI / 2, ENGINE_STOP, 0, 0),
                                 ship("red-3", "red", 90, -500, Math.PI / 2, ENGINE_STOP, 0, 0.1),
                                 ship("red-4", "red", 55, -460, Math.PI / 2, ENGINE_STOP, 0, 0.2),
-                                ship("red-5", "red", 99, -403, Math.PI / 2, ENGINE_STOP, 0, 0.3),
+                                ship("red-5", "red", 88, -386, Math.PI / 2, ENGINE_STOP, 0, 0.3),
                                 ship("red-6", "red", 75, -380, Math.PI / 2, ENGINE_STOP, 0, 0.4),
-                                ship("red-7", "red", 125, -340, Math.PI / 2, ENGINE_STOP, 0, 0.5),
+                                ship("red-7", "red", 114, -323, Math.PI / 2, ENGINE_STOP, 0, 0.5),
                                 ship("red-8", "red", -70, -520, Math.PI / 2, ENGINE_STOP, 0, 0.15),
                                 ship("red-9", "red", -45, -480, Math.PI / 2, ENGINE_STOP, 0, 0.25),
                                 ship("red-10", "red", -85, -440, Math.PI / 2, ENGINE_STOP, 0, 0.35),
@@ -216,7 +217,7 @@ final class DefaultGameSetupFactory {
                                 ship("blue-2", "blue", 225, -500, -Math.PI / 2, ENGINE_STOP, 0, 0.1),
                                 ship("blue-3", "blue", 190, -480, -Math.PI / 2, ENGINE_STOP, 0, 0.2),
                                 ship("blue-4", "blue", 245, -420, -Math.PI / 2, ENGINE_STOP, 0, 0.3),
-                                ship("blue-5", "blue", 240, -405, -Math.PI / 2, ENGINE_STOP, 0, 0.4),
+                                ship("blue-5", "blue", 251, -422, -Math.PI / 2, ENGINE_STOP, 0, 0.4),
                                 ship("blue-6", "blue", 260, -340, -Math.PI / 2, ENGINE_STOP, 0, 0.5),
                                 ship("blue-7", "blue", 65, -520, -Math.PI / 2, ENGINE_STOP, 0, 0.15),
                                 ship("blue-8", "blue", 90, -480, -Math.PI / 2, ENGINE_STOP, 0, 0.25),
@@ -226,7 +227,7 @@ final class DefaultGameSetupFactory {
                                 ship("blue-12", "blue", 120, -320, -Math.PI / 2, ENGINE_STOP, 0, 0.65),
                                 ship("blue-13", "blue", 170, -320, -Math.PI / 2, ENGINE_STOP, 0, 0.75),
                                 ship("blue-14", "blue", 285, -300, -Math.PI / 2, ENGINE_STOP, 0, 0.85),
-                                ship("blue-15", "blue", 220, -280, -Math.PI / 2, ENGINE_STOP, 0, 0.95)
+                                ship("blue-15", "blue", 231, -297, -Math.PI / 2, ENGINE_STOP, 0, 0.95)
                         ))
                 ),
                 List.of(new Vector2(0, -2100), new Vector2(70, -540), new Vector2(205, -540))

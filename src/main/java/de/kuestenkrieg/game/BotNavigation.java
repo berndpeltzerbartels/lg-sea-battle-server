@@ -22,8 +22,11 @@ final class BotNavigation {
     BotAircraftEvasion aircraftEvasion;
     Course route, encounter, near, forward;
     Vector2 largeWaypoint, routeWaypoint;
+    /** The destroyer's distant point while it fights with its guns; kept across route updates. */
+    Vector2 gunneryWaypoint;
     boolean directAttackRoute;
     final BotCruiseAcceleration acceleration = new BotCruiseAcceleration();
+    final BotHelm.Helmsman helmsman = new BotHelm.Helmsman();
     private int encounterClearChecks;
     double previousSubmarineEcho;
     boolean nearbyTraffic;
@@ -154,7 +157,7 @@ final class BotNavigation {
         // Near safety checks keep their existing fine spacing.
         int steps = distance > NEAR_RANGE ? 8 : Math.max(1, (int) Math.ceil(distance / 8));
         for (int i = 1; i <= steps; i++) {
-            if (navigation.isShipBlocked(ship.position().add(forward.scale(distance * i / steps)), heading, world)) return false;
+            if (navigation.isShipBlocked(ship, ship.position().add(forward.scale(distance * i / steps)), heading, world)) return false;
         }
         return true;
     }

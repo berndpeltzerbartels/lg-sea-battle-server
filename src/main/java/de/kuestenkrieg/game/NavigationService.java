@@ -5,30 +5,46 @@ import dev.meak.context.Service;
 @Service
 final class NavigationService {
 
+    /** Probe points (forward, side) in model units: bow tip with a margin, the beam, the centre. */
+    private static final double[][] TORPEDO_BOAT_POINTS = {
+            {4.9, 0}, {3.2, -0.62}, {3.2, 0.62}, {1.0, -0.74}, {1.0, 0.74}, {-1.0, -0.62}, {-1.0, 0.62}, {0, 0}};
+    /** The destroyer is longer and broader (HullProfile.DESTROYER, -6.6..7.8): bow to quarterdeck. */
+    private static final double[][] DESTROYER_POINTS = {
+            {9.0, 0}, {6.0, -0.75}, {6.0, 0.75}, {3.0, -1.0}, {3.0, 1.0}, {0, -1.05}, {0, 1.05},
+            {-3.5, -1.0}, {-3.5, 1.0}, {-6.2, -0.7}, {-6.2, 0.7}, {0, 0}};
+
     boolean isShipBlocked(Vector2 position, double heading, WorldMap worldMap) {
-        return isShipBlocked(position, heading, worldMap, ShipPointRange.ALL);
+        return isShipBlocked(TORPEDO_BOAT_POINTS, position, heading, worldMap, ShipPointRange.ALL);
     }
 
     boolean isShipMovementBlocked(Vector2 position, double heading, double speed, WorldMap worldMap) {
-        if (speed < 0) {
-            return isShipBlocked(position, heading, worldMap, ShipPointRange.CENTER_AND_STERN);
-        }
-        return isShipBlocked(position, heading, worldMap, ShipPointRange.CENTER_AND_BOW);
+        return isShipBlocked(TORPEDO_BOAT_POINTS, position, heading, worldMap, range(speed));
+    }
+
+    /** As above, with the outline of this ship's own hull. */
+    boolean isShipBlocked(Vehicle ship, Vector2 position, double heading, WorldMap worldMap) {
+        return isShipBlocked(points(ship), position, heading, worldMap, ShipPointRange.ALL);
+    }
+
+    boolean isShipMovementBlocked(Vehicle ship, Vector2 position, double heading, double speed, WorldMap worldMap) {
+        return isShipBlocked(points(ship), position, heading, worldMap, range(speed));
+    }
+
+    private static double[][] points(Vehicle ship) {
+        return ship instanceof Destroyer ? DESTROYER_POINTS : TORPEDO_BOAT_POINTS;
+    }
+
+    private static ShipPointRange range(double speed) {
+        return speed < 0 ? ShipPointRange.CENTER_AND_STERN : ShipPointRange.CENTER_AND_BOW;
     }
 
     boolean isTorpedoBlocked(Vector2 position, WorldMap worldMap) {
         return LandGeometry.isBlocked(position, worldMap);
     }
 
-    private boolean isShipBlocked(Vector2 position, double heading, WorldMap worldMap, ShipPointRange pointRange) {
-        return shipPoint(position, heading, 4.9, 0, worldMap, pointRange)
-                || shipPoint(position, heading, 3.2, -0.62, worldMap, pointRange)
-                || shipPoint(position, heading, 3.2, 0.62, worldMap, pointRange)
-                || shipPoint(position, heading, 1.0, -0.74, worldMap, pointRange)
-                || shipPoint(position, heading, 1.0, 0.74, worldMap, pointRange)
-                || shipPoint(position, heading, -1.0, -0.62, worldMap, pointRange)
-                || shipPoint(position, heading, -1.0, 0.62, worldMap, pointRange)
-                || shipPoint(position, heading, 0, 0, worldMap, pointRange);
+    private boolean isShipBlocked(double[][] points, Vector2 position, double heading, WorldMap worldMap, ShipPointRange pointRange) {
+        for (double[] p : points) if (shipPoint(position, heading, p[0], p[1], worldMap, pointRange)) return true;
+        return false;
     }
 
     private boolean shipPoint(Vector2 position, double heading, double forwardOffset, double sideOffset, WorldMap worldMap,
@@ -36,10 +52,10 @@ final class NavigationService {
         if (!pointRange.includes(forwardOffset)) {
             return false;
         }
-        Vector2 forward = Vector2.fromHeading(heading);
-        Vector2 right = new Vector2(Math.cos(heading), -Math.sin(heading));
-        Vector2 point = position.add(forward.scale(forwardOffset)).add(right.scale(sideOffset));
-        return LandGeometry.isBlocked(point, worldMap);
+        // The probe offsets are model units; the hull is drawn at TORPEDO_BOAT_SCALE.
+        double s = SeaBattleGameConfig.TORPEDO_BOAT_SCALE, sin = Math.sin(heading), cos = Math.cos(heading);
+        double f = forwardOffset * s, r = sideOffset * s;
+        return LandGeometry.isBlocked(new Vector2(position.x() + sin * f + cos * r, position.z() + cos * f - sin * r), worldMap);
     }
 
     private enum ShipPointRange {

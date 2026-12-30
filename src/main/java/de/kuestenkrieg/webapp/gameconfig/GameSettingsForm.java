@@ -57,6 +57,15 @@ record GameSettingsForm(String profileId, String name, @Mandatory String setupId
         @Mandatory @Range(min = 0) @LabelKey("gameConfig.subAircraftMemorySeconds") Double subAircraftMemorySeconds,
         @Mandatory @Range(min = 0, minInclusive = false) @LabelKey("gameConfig.subUnderwaterContactRange") Double subUnderwaterContactRange,
         @Mandatory @Range(min = 0, max = 100) @LabelKey("gameConfig.subMagneticPistolPercent") Double subMagneticPistolPercent,
+        @Mandatory @Range(min = 0, minInclusive = false) @LabelKey("gameConfig.ddCannonRange") Double ddCannonRange,
+        @Mandatory @Range(min = 0, minInclusive = false) @LabelKey("gameConfig.ddFlakRange") Double ddFlakRange,
+        @Mandatory @Range(min = 0, max = 10) @LabelKey("gameConfig.ddCannonSpread") Double ddCannonSpread,
+        @Mandatory @Range(min = 0, max = 10) @LabelKey("gameConfig.ddFlakSpread") Double ddFlakSpread,
+        @Mandatory @Range(min = 0, minInclusive = false) @LabelKey("gameConfig.ddSalvoInterval") Double ddSalvoInterval,
+        @Mandatory @Range(min = 0) @LabelKey("gameConfig.ddSalvoJitter") Double ddSalvoJitter,
+        @Mandatory @Range(min = 0, minInclusive = false, max = 1) @LabelKey("gameConfig.ddTraverseFactor") Double ddTraverseFactor,
+        @Mandatory @Range(min = 0, max = 1) @LabelKey("gameConfig.ddPeriscopeSightFactor") Double ddPeriscopeSightFactor,
+        @Mandatory @Range(min = 0, max = 10) @LabelKey("gameConfig.ddPlayerShipSpreadFactor") Double ddPlayerShipSpreadFactor,
         @Mandatory @Range(min = 0, max = 200) @UseFormatter(WholeNumberFormatter.class) @LabelKey("fleet.lightTorpedoBoats") Integer lightTorpedoBoats,
         @Mandatory @Range(min = 0, max = 200) @UseFormatter(WholeNumberFormatter.class) @LabelKey("fleet.darkTorpedoBoats") Integer darkTorpedoBoats,
         @Mandatory @Range(min = 0, max = 200) @UseFormatter(WholeNumberFormatter.class) @LabelKey("fleet.lightSubmarines") Integer lightSubmarines,
@@ -68,19 +77,22 @@ record GameSettingsForm(String profileId, String name, @Mandatory String setupId
         var sub=GameConfigForm.fromParameters(values, GameConfigParameterGroup.SUBMARINE_BOT);
         var tactics=SubmarineTacticsForm.fromParameters(values);
         var fleet=FleetSizeForm.fromParameters(values);
+        var dd=DestroyerGunnerForm.fromParameters(values);
         return new GameSettingsForm(id,name,setup,mode,
                 config.aimResponse(), config.aimTurnDamping(), config.aimMinCorrectionAngle(), config.fireArc(), config.closeFireArc(), config.fireMinRange(), config.fireMaxRange(), config.closeFireRange(), config.torpedoCooldownMin(), config.torpedoCooldownVariation(), config.approachSlowRange(), config.closeManeuverRange(), config.radarInterceptRange(), config.ramRange(), config.humanTargetPriorityClearance(), config.targetPreferredAttackers(), config.targetAlternativeDistanceFactor(), config.aimErrorAngle(),
                 sub.aimResponse(), sub.aimTurnDamping(), sub.aimMinCorrectionAngle(), sub.fireArc(), sub.closeFireArc(), sub.fireMinRange(), sub.fireMaxRange(), sub.closeFireRange(), sub.torpedoCooldownMin(), sub.torpedoCooldownVariation(), sub.approachSlowRange(), sub.closeManeuverRange(), sub.radarInterceptRange(), sub.ramRange(), sub.humanTargetPriorityClearance(), sub.targetPreferredAttackers(), sub.targetAlternativeDistanceFactor(), sub.aimErrorAngle(),
                 tactics.diveRange(), tactics.deepRange(), tactics.safeRange(), tactics.shotAscentRange(), tactics.surfaceRange(), tactics.attackMinRange(), tactics.attackMaxRange(), tactics.aimTolerance(), tactics.aircraftMemorySeconds(), tactics.underwaterContactRange(), tactics.magneticPistolPercent(),
+                dd.cannonRange(), dd.flakRange(), dd.cannonSpread(), dd.flakSpread(), dd.salvoInterval(), dd.salvoJitter(), dd.traverseFactor(), dd.periscopeSightFactor(), dd.playerShipSpreadFactor(),
                 fleet.lightTorpedoBoats(), fleet.darkTorpedoBoats(), fleet.lightSubmarines(), fleet.darkSubmarines(), fleet.lightPlanes(), fleet.darkPlanes());
     }
     GameConfigForm config() { return new GameConfigForm(aimResponse, aimTurnDamping, aimMinCorrectionAngle, fireArc, closeFireArc, fireMinRange, fireMaxRange, closeFireRange, torpedoCooldownMin, torpedoCooldownVariation, approachSlowRange, closeManeuverRange, radarInterceptRange, ramRange, humanTargetPriorityClearance, targetPreferredAttackers, targetAlternativeDistanceFactor, aimErrorAngle); }
     GameConfigForm submarineCombat() { return new GameConfigForm(subAimResponse, subAimTurnDamping, subAimMinCorrectionAngle, subFireArc, subCloseFireArc, subFireMinRange, subFireMaxRange, subCloseFireRange, subTorpedoCooldownMin, subTorpedoCooldownVariation, subApproachSlowRange, subCloseManeuverRange, subRadarInterceptRange, subRamRange, subHumanTargetPriorityClearance, subTargetPreferredAttackers, subTargetAlternativeDistanceFactor, subAimErrorAngle); }
     SubmarineTacticsForm submarineTactics() { return new SubmarineTacticsForm(subDiveRange, subDeepRange, subSafeRange, subShotAscentRange, subSurfaceRange, subAttackMinRange, subAttackMaxRange, subAimTolerance, subAircraftMemorySeconds, subUnderwaterContactRange, subMagneticPistolPercent); }
+    DestroyerGunnerForm destroyerGunners() { return new DestroyerGunnerForm(ddCannonRange, ddFlakRange, ddCannonSpread, ddFlakSpread, ddSalvoInterval, ddSalvoJitter, ddTraverseFactor, ddPeriscopeSightFactor, ddPlayerShipSpreadFactor); }
     FleetSizeForm fleetSize() { return new FleetSizeForm(lightTorpedoBoats, darkTorpedoBoats, lightSubmarines, darkSubmarines, lightPlanes, darkPlanes); }
     List<GameConfigParameter> parameters(List<GameConfigParameter> current) {
         var values = config().applyTo(current);
         values = submarineCombat().applyTo(values, GameConfigParameterGroup.SUBMARINE_BOT);
-        return fleetSize().applyTo(submarineTactics().applyTo(values));
+        return destroyerGunners().applyTo(fleetSize().applyTo(submarineTactics().applyTo(values)));
     }
 }

@@ -165,9 +165,12 @@ class GameStateServiceTest {
         NavigationService navigationService = new NavigationService();
         GameSession session = new GameSession(new DefaultGameSetupFactory(new WorldMapService()).defaultSetup());
         session.assignPlayerVehicle("player-BP-test", "light", "submarine");
+        // At its spawn: an arbitrary map point may lie too close to land for the full hull.
+        VehicleSnapshot start = session.snapshot().ships().stream()
+                .filter(ship -> "player-BP-test".equals(ship.controlledBy())).findFirst().orElseThrow();
 
         GameSnapshot snapshot = session.updatePlayerState(new PlayerStateUpdate(
-                "player-BP-test", "light", 12, 0, 0, 0, 0, 2, 0, 1, true,
+                "player-BP-test", "light", start.x(), start.z(), start.heading(), 0, 0, 2, 0, 1, true,
                 "submarine", -0.72, 0, null, null, null, null, "periscope"
         ), navigationService, session.worldMap());
 
@@ -185,13 +188,16 @@ class GameStateServiceTest {
         NavigationService navigationService = new NavigationService();
         GameSession session = new GameSession(new DefaultGameSetupFactory(new WorldMapService()).defaultSetup());
         session.assignPlayerVehicle("player-BP-test", "light", "submarine");
+        // At its spawn: an arbitrary map point may lie too close to land for the full hull.
+        VehicleSnapshot start = session.snapshot().ships().stream()
+                .filter(ship -> "player-BP-test".equals(ship.controlledBy())).findFirst().orElseThrow();
         session.updatePlayerState(new PlayerStateUpdate(
-                "player-BP-test", "light", 12, 0, 0, 0, 0, 2, 0, 1, true,
+                "player-BP-test", "light", start.x(), start.z(), start.heading(), 0, 0, 2, 0, 1, true,
                 "submarine", SeaBattleGameConfig.SUBMARINE_DEEP_Y, 0, null, null, null, null, "submerged"
         ), navigationService, session.worldMap());
 
         GameSnapshot after = session.fireTorpedo(new FireTorpedoRequest(
-                "player-BP-test", "light", "submarine", 12, 0, 0, 0, 0, 2, 0,
+                "player-BP-test", "light", "submarine", start.x(), start.z(), start.heading(), 0, 0, 2, 0,
                 SeaBattleGameConfig.SUBMARINE_DEEP_Y, 0, -1, 2, "submerged"
         ));
 

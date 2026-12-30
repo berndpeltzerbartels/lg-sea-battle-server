@@ -556,6 +556,47 @@
                     <div class="error" m:message-for="subMagneticPistolPercent"></div></div>
             </div></fieldset>
 </details>
+<details class="vehicle-settings">
+            <summary>Zerstörer-Bot-Schützen · 9 Parameter</summary>
+            <fieldset><legend>Geschütze der Bots auf Zerstörern</legend><div class="fields">
+                <div class="field"><label for="ddCannonRange">${destroyerParameters['CANNON_RANGE'].title}</label>
+                    <p class="description">${destroyerParameters['CANNON_RANGE'].description}</p><span class="unit">Meter</span>
+                    <input id="ddCannonRange" type="number" step="any" min="0" m:binding="ddCannonRange" m:error-class="error" required>
+                    <div class="error" m:message-for="ddCannonRange"></div></div>
+                <div class="field"><label for="ddFlakRange">${destroyerParameters['FLAK_RANGE'].title}</label>
+                    <p class="description">${destroyerParameters['FLAK_RANGE'].description}</p><span class="unit">Meter</span>
+                    <input id="ddFlakRange" type="number" step="any" min="0" m:binding="ddFlakRange" m:error-class="error" required>
+                    <div class="error" m:message-for="ddFlakRange"></div></div>
+                <div class="field"><label for="ddCannonSpread">${destroyerParameters['CANNON_SPREAD'].title}</label>
+                    <p class="description">${destroyerParameters['CANNON_SPREAD'].description}</p><span class="unit">Grad</span>
+                    <input id="ddCannonSpread" type="number" step="any" min="0" max="10" m:binding="ddCannonSpread" m:error-class="error" required>
+                    <div class="error" m:message-for="ddCannonSpread"></div></div>
+                <div class="field"><label for="ddFlakSpread">${destroyerParameters['FLAK_SPREAD'].title}</label>
+                    <p class="description">${destroyerParameters['FLAK_SPREAD'].description}</p><span class="unit">Grad</span>
+                    <input id="ddFlakSpread" type="number" step="any" min="0" max="10" m:binding="ddFlakSpread" m:error-class="error" required>
+                    <div class="error" m:message-for="ddFlakSpread"></div></div>
+                <div class="field"><label for="ddSalvoInterval">${destroyerParameters['SALVO_INTERVAL'].title}</label>
+                    <p class="description">${destroyerParameters['SALVO_INTERVAL'].description}</p><span class="unit">Sekunden</span>
+                    <input id="ddSalvoInterval" type="number" step="any" min="0" m:binding="ddSalvoInterval" m:error-class="error" required>
+                    <div class="error" m:message-for="ddSalvoInterval"></div></div>
+                <div class="field"><label for="ddSalvoJitter">${destroyerParameters['SALVO_JITTER'].title}</label>
+                    <p class="description">${destroyerParameters['SALVO_JITTER'].description}</p><span class="unit">Sekunden</span>
+                    <input id="ddSalvoJitter" type="number" step="any" min="0" m:binding="ddSalvoJitter" m:error-class="error" required>
+                    <div class="error" m:message-for="ddSalvoJitter"></div></div>
+                <div class="field"><label for="ddTraverseFactor">${destroyerParameters['TRAVERSE_FACTOR'].title}</label>
+                    <p class="description">${destroyerParameters['TRAVERSE_FACTOR'].description}</p><span class="unit">Anteil</span>
+                    <input id="ddTraverseFactor" type="number" step="any" min="0" max="1" m:binding="ddTraverseFactor" m:error-class="error" required>
+                    <div class="error" m:message-for="ddTraverseFactor"></div></div>
+                <div class="field"><label for="ddPeriscopeSightFactor">${destroyerParameters['PERISCOPE_SIGHT_FACTOR'].title}</label>
+                    <p class="description">${destroyerParameters['PERISCOPE_SIGHT_FACTOR'].description}</p><span class="unit">Anteil</span>
+                    <input id="ddPeriscopeSightFactor" type="number" step="any" min="0" max="1" m:binding="ddPeriscopeSightFactor" m:error-class="error" required>
+                    <div class="error" m:message-for="ddPeriscopeSightFactor"></div></div>
+                <div class="field"><label for="ddPlayerShipSpreadFactor">${destroyerParameters['PLAYER_SHIP_SPREAD_FACTOR'].title}</label>
+                    <p class="description">${destroyerParameters['PLAYER_SHIP_SPREAD_FACTOR'].description}</p><span class="unit">Faktor</span>
+                    <input id="ddPlayerShipSpreadFactor" type="number" step="any" min="0" max="10" m:binding="ddPlayerShipSpreadFactor" m:error-class="error" required>
+                    <div class="error" m:message-for="ddPlayerShipSpreadFactor"></div></div>
+            </div></fieldset>
+</details>
         <div class="actions">
             <button id="save-config" type="submit" m:action="save">Gesamtes Profil speichern</button>
         </div>

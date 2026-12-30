@@ -284,10 +284,14 @@ public class GameStateService {
     }
 
     public GameSnapshot reportClientPlaneHit(ClientPlaneHitRequest request) {
+        return reportClientPlaneHit(request, request.playerId());
+    }
+
+    public GameSnapshot reportClientPlaneHit(ClientPlaneHitRequest request, String shooterPlayerId) {
         SessionView view;
         activateTeam(request.teamId());
         synchronized (this) {
-            session.applyClientPlaneHit(request);
+            session.applyClientPlaneHit(request, shooterPlayerId);
             view = captureSessionView();
         }
         publishModel(view);
@@ -315,6 +319,11 @@ public class GameStateService {
         session.transferCrewController(previous, next, team);
         publishModel(captureSessionView());
     }
+
+    public synchronized List<VehicleSnapshot> crewableBotShips() { return session.crewableBotShips(); }
+    public synchronized boolean bindBotCrew(String crewKey, String team, String shipId) { return session.bindBotCrew(crewKey, team, shipId); }
+    public synchronized void crewedBotGuns(String shipId, java.util.Map<String, String> stationByPlayer) { session.crewedBotGuns(shipId, stationByPlayer); }
+    public synchronized void unbindBotCrew(String crewKey, String team) { session.unbindBotCrew(crewKey, team); }
 
     public synchronized GameSnapshot aimCrewWeapon(String player, String team, String station, double yaw, double pitch) {
         session.aimCrewWeapon(player, team, station, yaw, pitch);

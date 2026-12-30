@@ -37,13 +37,15 @@ public final class GameSession {
     private final List<PendingDepthCharge> pendingDepthCharges = new ArrayList<>();
     private final List<DepthChargeSnapshot> depthCharges = new ArrayList<>();
     private static class DepthChargeReload {
-        final double[] readyAt = new double[4];
+        // Lanes 0/1 stern racks, 2/3 side throwers, 4/5 the destroyer's second pair of throwers.
+        final double[] readyAt = new double[6];
         String queuedPlayer;
     }
     private final Map<String, DepthChargeReload> depthChargeReloads = new HashMap<>();
     private int nextDepthChargeId;
     static final double DEPTH_CHARGE_RADIUS = 24;
     static final double DEPTH_CHARGE_RELOAD = 4.8;
+    static final double DESTROYER_OUTER_THROW = 52;
     static final double BOT_DEPTH_CHARGE_DETECTION_RADIUS = 6 * BotNavigation.SHIP_LENGTH;
     private double nextBotDepthChargeCheck;
     private final List<TorpedoImpactSnapshot> torpedoImpacts = new ArrayList<>();
@@ -91,6 +93,18 @@ public final class GameSession {
         }
     }
 
+    /** The open-sea maps give each colour one bot destroyer that people can join as gunners. */
+    private void designateBotDestroyers() {
+        if (!adjustableFleet) return;
+        var size = runtimeConfigSource.get() == null ? null : runtimeConfigSource.get().fleetSize();
+        for (Fleet fleet : fleets.values()) {
+            if (!fleet.teamId().equals("light") && !fleet.teamId().equals("dark")) continue;
+            long boats = fleet.ships().stream().filter(v -> v instanceof TorpedoBoat).count();
+            boolean configured = size == null || FleetPopulation.slots(size, fleet.teamId(), Destroyer.TYPE) > 0;
+            if (configured && boats >= 2) fleet.designateBotDestroyer();
+        }
+    }
+
     /** Runs once before publication; live rounds never change their initial composition. */
     private void configureInitialFleet(Fleet fleet, de.kuestenkrieg.webapp.gameconfig.FleetSizeConfig size) {
         int total = size.total(fleet.teamId());
@@ -98,10 +112,10 @@ public final class GameSession {
         fleet.trimInitialFleet(total);
         Map<String, Integer> counts = new HashMap<>();
         fleet.ships().forEach(v -> counts.merge(v.vehicleType(), 1, Integer::sum));
-        for (String type : List.of("torpedo-boat", "submarine", "scout-plane")) {
-            while (counts.getOrDefault(type, 0) < size.count(fleet.teamId(), type)) {
+        for (String type : List.of(Destroyer.TYPE, "torpedo-boat", "submarine", "scout-plane")) {
+            while (counts.getOrDefault(type, 0) < FleetPopulation.slots(size, fleet.teamId(), type)) {
                 Vehicle surplus = fleet.ships().stream().filter(v ->
-                        counts.getOrDefault(v.vehicleType(), 0) > size.count(fleet.teamId(), v.vehicleType())).findFirst().orElse(null);
+                        counts.getOrDefault(v.vehicleType(), 0) > FleetPopulation.slots(size, fleet.teamId(), v.vehicleType())).findFirst().orElse(null);
                 Vehicle vehicle;
                 if (surplus != null) {
                     counts.merge(surplus.vehicleType(), -1, Integer::sum);
@@ -182,6 +196,7 @@ public final class GameSession {
         this.fleets = createFleets(setup.fleets());
         this.respawnCandidates = List.copyOf(setup.respawnCandidates());
         this.adjustableFleet = Set.of("default", "dense-land", "islands", "scout-plane").contains(id);
+        designateBotDestroyers();
         // Static landscape work happens before the game loop, never on an increase tick.
         if (adjustableFleet) this.waterPointGrid = WaterPointGrid.cached(worldMap, respawnCandidates);
         this.patrolCenter = mapCenter(worldMap, respawnCandidates);
@@ -253,6 +268,8 @@ public final class GameSession {
         if (activePlayerIds == null || activePlayerIds.isEmpty()) {
             return false;
         }
+        // Gunners of a bot destroyer steer nothing but are playing; also while their ship awaits respawn.
+        if (botCrewPlayersByShipId.values().stream().flatMap(Set::stream).anyMatch(activePlayerIds::contains)) return true;
         return allShips().stream()
                 .anyMatch(ship -> "active".equals(ship.state())
                         && ship.controlledBy() != null
@@ -367,6 +384,11 @@ public final class GameSession {
         pendingDepthCharges.add(new PendingDepthCharge(ship.id(), actor, 0, nowSeconds));
         pendingDepthCharges.add(new PendingDepthCharge(ship.id(), actor, 2, nowSeconds + sideDelay));
         pendingDepthCharges.add(new PendingDepthCharge(ship.id(), actor, 3, nowSeconds + sideDelay));
+        if (ship instanceof Destroyer) {
+            // The second pair throws farther out in the same row: the pattern grows from 96 to 152 wide.
+            pendingDepthCharges.add(new PendingDepthCharge(ship.id(), actor, 4, nowSeconds + sideDelay));
+            pendingDepthCharges.add(new PendingDepthCharge(ship.id(), actor, 5, nowSeconds + sideDelay));
+        }
         pendingDepthCharges.add(new PendingDepthCharge(ship.id(), actor, 1, nowSeconds + sideDelay + sternDelay));
     }
 
@@ -400,7 +422,8 @@ public final class GameSession {
                 Vector2 position = ship.position().add(forward.scale(
                                 (sideThrower ? 0.1 : HullProfile.of(ship).sternZ() - 0.15) * TORPEDO_BOAT_MODEL_SCALE
                                         + ship.speed() * (sideThrower ? 1.3 : 0.7)))
-                        .add(right.scale(side * (sideThrower ? 24 : 0.225 * TORPEDO_BOAT_MODEL_SCALE)));
+                        .add(right.scale(side * (release.lane() >= 4 ? DESTROYER_OUTER_THROW
+                                : sideThrower ? 24 : 0.225 * TORPEDO_BOAT_MODEL_SCALE)));
                 reload.readyAt[release.lane()] = nowSeconds + DEPTH_CHARGE_RELOAD;
                 depthCharges.add(new DepthChargeSnapshot("depth-charge-" + ++nextDepthChargeId, ship.id(), release.playerId(),
                         release.lane(), nowSeconds, nowSeconds + 2.5, position.x(), position.z(), ship.heading(),
@@ -444,7 +467,7 @@ public final class GameSession {
         if (!playersAwaitingRespawn.remove(player) || isTwoShipDuel() || mode == GameMode.BURN_DOWN) return;
         var navigation = new NavigationService();
         Vector2 point = findHumanRespawnPosition(ship, navigation, worldMap, Set.of());
-        if (!navigation.isShipBlocked(point, ship.heading(), worldMap)
+        if (!navigation.isShipBlocked(ship, point, ship.heading(), worldMap)
                 && !activeShipsTooCloseExcept(point, ship) && !spawnOverlapsWreck(ship, point, worldMap)) {
             ship.respawn(point, respawnHeading(ship, point, worldMap), nowSeconds);
             ship.controlledBy(player);
@@ -478,6 +501,7 @@ public final class GameSession {
             fleets.computeIfAbsent(fleet.teamId(), id -> new Fleet(id, createShips(fleet.ships())));
             destroyedShipsByTeam.putIfAbsent(fleet.teamId(), 0);
         }
+        designateBotDestroyers();
     }
 
     public synchronized void restorePlayer(String player, String team, String vehicle, VehicleSnapshot previous, int score) {
@@ -677,10 +701,16 @@ public final class GameSession {
             return;
         }
 
-        if (!aimMount(ship, mount, request.weaponYaw(), request.weaponPitch())) return;
-        nextFlakFireTimeByShipId.put(gunKey(ship, mount), nowSeconds + FLAK_FIRE_COOLDOWN_SECONDS);
+        launchShell(ship, request, shooterPlayerId, mount, true);
+    }
+
+    /** The shared end of every flak and cannon shot, by people and by the bot destroyer's free guns. */
+    private boolean launchShell(Vehicle ship, FlakFireRequest request, String shooterPlayerId, String mount, boolean flak) {
+        if (!aimMount(ship, mount, request.weaponYaw(), request.weaponPitch())) return false;
+        (flak ? nextFlakFireTimeByShipId : nextCannonFireTimeByShipId).put(gunKey(ship, mount),
+                nowSeconds + (flak ? FLAK_FIRE_COOLDOWN_SECONDS : CANNON_FIRE_COOLDOWN_SECONDS));
         flakProjectiles.add(new FlakProjectile(
-                "flak-" + nextFlakProjectileId++,
+                (flak ? "flak-" : "cannon-") + nextFlakProjectileId++,
                 ship.teamId(),
                 ship.id(),
                 request.x(),
@@ -692,6 +722,19 @@ public final class GameSession {
                 nowSeconds, shooterPlayerId
         ).firedFrom(mount));
         weaponShots.add(flakProjectiles.get(flakProjectiles.size() - 1).snapshot());
+        return true;
+    }
+
+    /** A bot destroyer's free gun; same cooldowns and projectiles as a person's shot. */
+    boolean botFireGun(Vehicle ship, String mount, FlakFireRequest shot) {
+        boolean flak = "flak".equals(CrewService.weaponOf(mount));
+        if (!"running".equals(state) || !"active".equals(ship.state()) || !hasShotVelocity(shot)) return false;
+        if (flak ? !canFireFlak(ship, mount) : !canFireCannon(ship, mount)) return false;
+        return launchShell(ship, shot, "bot", mount, flak);
+    }
+
+    boolean botGunReady(Vehicle ship, String mount) {
+        return "flak".equals(CrewService.weaponOf(mount)) ? canFireFlak(ship, mount) : canFireCannon(ship, mount);
     }
 
     public synchronized void applyFireCannon(FlakFireRequest request) {
@@ -723,24 +766,14 @@ public final class GameSession {
             return;
         }
 
-        if (!aimMount(ship, mount, request.weaponYaw(), request.weaponPitch())) return;
-        nextCannonFireTimeByShipId.put(gunKey(ship, mount), nowSeconds + CANNON_FIRE_COOLDOWN_SECONDS);
-        flakProjectiles.add(new FlakProjectile(
-                "cannon-" + nextFlakProjectileId++,
-                ship.teamId(),
-                ship.id(),
-                request.x(),
-                Math.max(0, request.y()),
-                request.z(),
-                request.vx(),
-                request.vy(),
-                request.vz(),
-                nowSeconds, shooterPlayerId
-        ).firedFrom(mount));
-        weaponShots.add(flakProjectiles.get(flakProjectiles.size() - 1).snapshot());
+        launchShell(ship, request, shooterPlayerId, mount, false);
     }
 
     public synchronized void applyClientPlaneHit(ClientPlaneHitRequest request) {
+        applyClientPlaneHit(request, request.playerId());
+    }
+
+    public synchronized void applyClientPlaneHit(ClientPlaneHitRequest request, String shooterPlayerId) {
         Fleet fleet = fleets.get(request.teamId());
         if (mode == GameMode.BURN_DOWN && (!"running".equals(state) || fleet == null || fleet.assignedShip(request.playerId()).isEmpty())) return;
         if (fleet == null) {
@@ -760,7 +793,7 @@ public final class GameSession {
             return;
         }
 
-        if (sinkShip(target.get(), shooterController(shooter.id()))) {
+        if (sinkShip(target.get(), creditFor(shooter.id(), shooterPlayerId))) {
             recordClientPlaneHit(request, shooter, target.get());
         }
     }
@@ -801,6 +834,56 @@ public final class GameSession {
         if (fleet != null) fleet.transferController(previous, next);
     }
 
+    private final Map<String, Set<String>> crewedBotGunsByShipId = new HashMap<>();
+    /** Game time of each bot destroyer's next cannon salvo. */
+    final Map<String, Double> botCannonSalvoAt = new HashMap<>();
+    /** Targets and gun timing of each bot destroyer's gunnery. */
+    final Map<String, BotDestroyerGunnery.State> botGunnery = new HashMap<>();
+    /** Cannons still to fire in the running salvo, with their moment, per bot destroyer. */
+    final Map<String, Map<String, Double>> botSalvoQueue = new HashMap<>();
+    private final Map<String, Set<String>> botCrewPlayersByShipId = new HashMap<>();
+
+    /** People aboard a destroyer (a bot's or a player's) and their stations; the bot gunners leave those guns to them. */
+    synchronized void crewedBotGuns(String shipId, Map<String, String> stationByPlayer) {
+        if (stationByPlayer.isEmpty()) {
+            crewedBotGunsByShipId.remove(shipId);
+            botCrewPlayersByShipId.remove(shipId);
+        } else {
+            crewedBotGunsByShipId.put(shipId, Set.copyOf(stationByPlayer.values()));
+            botCrewPlayersByShipId.put(shipId, Set.copyOf(stationByPlayer.keySet()));
+        }
+    }
+
+    private void fireBotDestroyerGuns(Map<String, BotGoal> goals) {
+        if (SCOUT_PLANE_EXPERIMENT_PEACEFUL_BOTS) return;
+        List<Vehicle> candidates = null;
+        for (Fleet fleet : fleets.values()) for (Vehicle ship : fleet.ships()) {
+            // Bots man every free gun: on the colour's bot destroyer and on a player's own destroyer.
+            if (!(ship instanceof Destroyer destroyer) || !"active".equals(ship.state())
+                    || !(ship.isBotControlled() ? fleet.isBotDestroyerSlot(ship) : isHumanController(ship.controlledBy()))) continue;
+            if (candidates == null) candidates = allShips();
+            BotGoal goal = goals.get(ship.id());
+            Vehicle target = goal != null && goal.kind() == BotGoal.Kind.ENEMY ? goal.target() : null;
+            BotDestroyerGunnery.fire(this, destroyer, target, crewedBotGunsByShipId.getOrDefault(ship.id(), Set.of()), candidates);
+        }
+    }
+
+    /** Active bot destroyers people may join as gunners. */
+    synchronized List<VehicleSnapshot> crewableBotShips() {
+        return fleets.values().stream().flatMap(fleet -> fleet.activeShips().stream()
+                .filter(v -> v.isBotControlled() && fleet.isBotDestroyerSlot(v))).map(Vehicle::snapshot).toList();
+    }
+
+    synchronized boolean bindBotCrew(String crewKey, String team, String shipId) {
+        Fleet fleet = fleets.get(team);
+        return fleet != null && fleet.bindCrew(crewKey, shipId);
+    }
+
+    synchronized void unbindBotCrew(String crewKey, String team) {
+        Fleet fleet = fleets.get(team);
+        if (fleet != null) fleet.unbindCrew(crewKey);
+    }
+
     public synchronized void aimCrewWeapon(String player, String team, String station, double yaw, double pitch) {
         Fleet fleet = fleets.get(team);
         if (fleet == null) return;
@@ -826,6 +909,7 @@ public final class GameSession {
             BotRound round = prepareBotRound(radarService, navigationService, worldMap);
             botCalculation.calculate(new BotSituation(this, radarService, navigationService, worldMap, round),
                     botTickId, round.goals());
+            fireBotDestroyerGuns(round.goals());
             if (simulationThreads == 1) {
                 allShips().stream()
                         .filter(this::isMotionIntegratedOnServer)
@@ -1435,8 +1519,8 @@ public final class GameSession {
                 else high = middle;
             }
             placeContactBodies(left, right, leftPosition, rightPosition, normal, high, leftShare, rightShare);
-            if (!navigation.isShipBlocked(left.position(), left.heading(), worldMap)
-                    && !navigation.isShipBlocked(right.position(), right.heading(), worldMap)) return;
+            if (!navigation.isShipBlocked(left, left.position(), left.heading(), worldMap)
+                    && !navigation.isShipBlocked(right, right.position(), right.heading(), worldMap)) return;
         }
         left.position = leftPosition;
         right.position = rightPosition;
@@ -2040,6 +2124,16 @@ public final class GameSession {
         double dx = projectile.x() - projectile.previousX();
         double dy = projectile.y() - projectile.previousY();
         double dz = projectile.z() - projectile.previousZ();
+        // Below the surface a shell runs on at full speed until its lifetime ends: sampling that whole
+        // path every 1.5 units cost hundreds of terrain lookups per cannon shell and tick. Under water
+        // only the end of each step is tested against land.
+        if (maxTerrainHeight > 0.02 && projectile.previousY() < 0 && projectile.y() < 0) {
+            Vector2 end = new Vector2(projectile.x(), projectile.z());
+            double terrainHeight = LandGeometry.terrainHeightAt(end, worldMap);
+            return terrainHeight > 0.02
+                    ? Optional.of(recordFlakImpact(projectile, "land-hit", end.x(), terrainHeight, end.z()))
+                    : Optional.empty();
+        }
         if (maxTerrainHeight > 0.02 && Math.min(projectile.previousY(), projectile.y()) <= maxTerrainHeight + 1.5) {
             double segmentLength = Math.sqrt(dx * dx + dy * dy + dz * dz);
             int samples = Math.max(1, (int) Math.ceil(segmentLength / FLAK_SWEEP_STEP));
@@ -2091,7 +2185,7 @@ public final class GameSession {
                         }))
                         .ifPresent(hit -> {
                             if (hit.sinks()) {
-                                sinkShip(hit.ship(), shooterController(projectile.shipId()));
+                                sinkShip(hit.ship(), creditFor(projectile.shipId(), projectile.shooterPlayerId()));
                                 recordProjectileHit(projectile, hit);
                             }
                             projectile.hit();
@@ -2573,6 +2667,16 @@ public final class GameSession {
                 .findFirst();
     }
 
+    /**
+     * On a bot destroyer the gunner who fired earns the hit, not the bot at the helm. A bot gunner's hit
+     * counts for the ship and its colour, never personally for the player on the bridge.
+     */
+    private String creditFor(String shipId, String shooterPlayerId) {
+        if ("bot".equals(shooterPlayerId)) return "bot";
+        String controller = shooterController(shipId);
+        return "bot".equals(controller) && isHumanController(shooterPlayerId) ? shooterPlayerId : controller;
+    }
+
     private String shooterController(String shipId) {
         return allShips().stream()
                 .filter(ship -> ship.id().equals(shipId))
@@ -2594,7 +2698,7 @@ public final class GameSession {
                     Fleet fleet = fleets.get(ship.teamId());
                     if (!fleetPopulation.mayReplace(ship, fleet)) return;
                     Vector2 position = findRespawnPosition(ship, navigationService, worldMap, radarService, reservedRespawnPositions);
-                    if (navigationService.isShipBlocked(position, ship.heading(), worldMap)
+                    if (navigationService.isShipBlocked(ship, position, ship.heading(), worldMap)
                             || activeShipsTooClose(position, reservedRespawnPositions)
                             || spawnOverlapsWreck(ship, position, worldMap)) {
                         return;
@@ -2636,6 +2740,7 @@ public final class GameSession {
         // Count every fleet slot, including destroyed boats awaiting their replacement.
         // Otherwise overlapping deaths can refill the same submarine quota repeatedly.
         Fleet fleet = fleets.get(ship.teamId());
+        if (fleet.isBotDestroyerSlot(ship)) return fleet.changeVehicleType(ship, Destroyer.TYPE);
         long otherSubmarines = teamShips(ship.teamId()).stream()
                 .filter(other -> other != ship).filter(Vehicle::isSubmarine).count();
         if (otherSubmarines < fleet.intendedSubmarineCount()) {
@@ -2707,7 +2812,7 @@ public final class GameSession {
             Vector2 candidate = candidates.get(index);
             RespawnChoice choice = new RespawnChoice(index, candidate);
             boolean sameAsLast = index == lastRespawnCandidateIndex;
-            boolean blocked = navigationService.isShipBlocked(candidate, ship.heading(), worldMap)
+            boolean blocked = navigationService.isShipBlocked(ship, candidate, ship.heading(), worldMap)
                     || spawnOverlapsWreck(ship,candidate,worldMap);
             boolean activeShipsTooClose = activeShipsTooClose(candidate, reservedRespawnPositions);
             double distanceToHumans = distanceToNearestHumanShip(candidate);
@@ -2793,7 +2898,7 @@ public final class GameSession {
             if (best < 0) break;
             available[best] = false;
             Vector2 point = respawnCandidates.get(best);
-            if (!navigation.isShipBlocked(point, ship.heading(), world) && !spawnOverlapsWreck(ship, point, world))
+            if (!navigation.isShipBlocked(ship, point, ship.heading(), world) && !spawnOverlapsWreck(ship, point, world))
                 return selectRespawnChoice(new RespawnChoice(best, point), count);
         }
         // Preserve the existing physical-validation/retry behavior if every point is occupied.

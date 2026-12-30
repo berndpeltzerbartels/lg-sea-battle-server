@@ -13,7 +13,7 @@ class BotContactBackoffTest {
   private GameSession session(boolean rearLand, boolean rearFriend) {
     var land =
         new Landmass(
-            "island", "rear", 0, -2, 2, 1.5, 2, 1.5, 2.4, 1.8, null, 1, null, null, null, List.of(),
+            "island", "rear", 0, -6, 6, 4.5, 6, 4.5, 7.2, 5.4, null, 1, null, null, null, List.of(),
             List.of(), List.of());
     var vehicles = new ArrayList<VehicleSetup>();
     vehicles.add(

@@ -61,7 +61,7 @@ record GameConfigForm(
     }
 
     // Same world scale as the existing game display: 20 metres per world unit.
-    private static final double METERS_PER_WORLD_UNIT = 20;
+    static final double METERS_PER_WORLD_UNIT = 20;
 
     static Double meters(Double value) { return value == null ? null : finite(value * METERS_PER_WORLD_UNIT); }
     static Double degrees(Double value) { return value == null ? null : finite(Math.toDegrees(value)); }

@@ -30,6 +30,43 @@ final class BotHelm {
         return rudder;
     }
 
+    /**
+     * Holds the rudder like a person at the wheel: whole 5 degree steps, each kept at least
+     * RUDDER_HOLD seconds; a change of 15 degrees or more, or to the other side, is made at once.
+     */
+    static final class Helmsman {
+        static final int RUDDER_STEP = 5, URGENT_CHANGE = 15;
+        static final double RUDDER_HOLD = 1.5;
+        private int held;
+        private double heldUntil = Double.NEGATIVE_INFINITY;
+
+        int hold(int rudder, double now) {
+            int target = (int) Math.round(rudder / (double) RUDDER_STEP) * RUDDER_STEP;
+            if (target != held && (now >= heldUntil || Math.abs(target - held) >= URGENT_CHANGE || target * held < 0)) {
+                held = target;
+                heldUntil = now + RUDDER_HOLD;
+            }
+            return held;
+        }
+
+        /** Another layer steers directly; the next held angle starts from its rudder. */
+        void release(int rudder) {
+            held = rudder;
+            heldUntil = Double.NEGATIVE_INFINITY;
+        }
+
+        /** A person turns the wheel at most RUDDER_RATE degrees per second (client: rudder key held). */
+        static final double RUDDER_RATE = 60;
+    }
+
+    /** The destroyer at its guns: at most 15 degrees of rudder, so it turns in wide, steady arcs. */
+    static int gentleRudder(double heading, double turnVelocity, double speed, double desiredHeading) {
+        double error = MathSupport.normalizeAngle(desiredHeading - heading);
+        double correction = error - turnVelocity * .9;
+        double direction = speed < -.05 ? -1 : 1;
+        return (int) Math.round(MathSupport.clamp(correction / .6, -1, 1) * 15 * direction);
+    }
+
     static int rudder(double heading, double turnVelocity, double speed, double desiredHeading) {
         double error = MathSupport.normalizeAngle(desiredHeading - heading);
         // Start straightening before reaching the course; the hull still has angular momentum.

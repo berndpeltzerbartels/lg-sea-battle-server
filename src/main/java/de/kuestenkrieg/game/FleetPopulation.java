@@ -25,23 +25,55 @@ final class FleetPopulation {
 
     private int target(Fleet fleet) { return sizes.total(fleet.teamId()); }
 
+    /**
+     * One of each colour's torpedo-boat slots is its bot destroyer, from two boats on, so a person can
+     * always still take over an ordinary boat. The configured total stays the same.
+     */
+    static int slots(FleetSizeConfig sizes, String team, String type) {
+        int boats = sizes.count(team, "torpedo-boat");
+        int destroyers = boats >= 2 ? 1 : 0;
+        return switch (type) {
+            case Destroyer.TYPE -> destroyers;
+            case "torpedo-boat" -> boats - destroyers;
+            default -> sizes.count(team, type);
+        };
+    }
+
+    private static boolean boatClass(String type) {
+        return "torpedo-boat".equals(type) || Destroyer.TYPE.equals(type);
+    }
+
+    /** Torpedo boats and destroyers share the configured boat count; a person's own destroyer is a boat too. */
+    private static boolean fills(Fleet fleet, Vehicle v, String type) {
+        return boatClass(type) ? boatClass(v.vehicleType()) : type.equals(v.vehicleType());
+    }
+
+    private long reserved(Fleet fleet, java.util.function.Predicate<Vehicle> slot) {
+        return fleet.ships().stream().filter(v -> ("active".equals(v.state())
+                || "sunk".equals(v.state()) && !withheld.contains(v.id())) && slot.test(v)).count();
+    }
+
     boolean mayReplace(Vehicle vehicle, Fleet fleet) {
         if (!manages(fleet)) return true;
         if (withheld.contains(vehicle.id())) return false;
         String type = fleet.intendedVehicleType(vehicle);
         long active = fleet.ships().stream().filter(v -> "active".equals(v.state())
-                && type.equals(v.vehicleType())).count();
-        int target = sizes.count(fleet.teamId(), type);
+                && fills(fleet, v, type)).count();
+        int target = boatClass(type) ? sizes.count(fleet.teamId(), "torpedo-boat") : sizes.count(fleet.teamId(), type);
         if (active >= target) withheld.add(vehicle.id());
         return !withheld.contains(vehicle.id());
     }
 
     private String missingType(Fleet fleet) {
-        for (String type : List.of("torpedo-boat", "submarine", "scout-plane")) {
+        String team = fleet.teamId();
+        long boats = reserved(fleet, v -> boatClass("active".equals(v.state()) ? v.vehicleType() : fleet.intendedVehicleType(v)));
+        if (boats < sizes.count(team, "torpedo-boat"))
+            return reserved(fleet, fleet::isBotDestroyerSlot) < slots(sizes, team, Destroyer.TYPE) ? Destroyer.TYPE : "torpedo-boat";
+        for (String type : List.of("submarine", "scout-plane")) {
             long reserved = fleet.ships().stream().filter(v -> "active".equals(v.state())
-                    ? type.equals(v.vehicleType()) : "sunk".equals(v.state()) && !withheld.contains(v.id())
+                    ? fills(fleet, v, type) : "sunk".equals(v.state()) && !withheld.contains(v.id())
                     && type.equals(fleet.intendedVehicleType(v))).count();
-            if (reserved < sizes.count(fleet.teamId(), type)) return type;
+            if (reserved < sizes.count(team, type)) return type;
         }
         return null;
     }

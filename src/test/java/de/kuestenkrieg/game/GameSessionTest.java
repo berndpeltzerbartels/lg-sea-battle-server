@@ -4214,7 +4214,7 @@ class GameSessionTest {
     void botUsesControlledPowerInsteadOfCrawlingWhenLandBlocksCourseAhead() {
         GameSession session = new GameSession(new GameSetup(
                 "bot-blocked-course-power-test",
-                new WorldMap(9051, List.of(testIsland("tight-channel-rock", 0, 18, 5, 5))),
+                new WorldMap(9051, List.of(testIsland("tight-channel-rock", 0, 54, 15, 15))),
                 List.of(
                         new FleetSetup("red", List.of(
                                 ship("red-1", "red", 0, 0, 0, "bot", 2, 0)
@@ -4234,7 +4234,7 @@ class GameSessionTest {
     void botBacksOutInsteadOfStoppingWhenAlreadyBowBlockedByLand() {
         GameSession session = new GameSession(new GameSetup(
                 "bot-bow-blocked-escape-test",
-                new WorldMap(9067, List.of(testIsland("bow-rock", 0, 5.2, 2.5, 2.5))),
+                new WorldMap(9067, List.of(testIsland("bow-rock", 0, 15.6, 7.5, 7.5))),
                 List.of(
                         new FleetSetup("red", List.of(
                                 ship("red-1", "red", 0, 0, 0, "bot", ENGINE_FULL, 0, 99)
@@ -4278,7 +4278,7 @@ class GameSessionTest {
     @Test
     void groundedBotTurnsAndLeavesInsteadOfRepeatedlyDrivingBackIntoTheSameRock() {
         GameSession session = new GameSession(new GameSetup(
-                "escape-progress", new WorldMap(9067, List.of(testIsland("bow-rock", 0, 5.2, 2.5, 2.5))),
+                "escape-progress", new WorldMap(9067, List.of(testIsland("bow-rock", 0, 15.6, 7.5, 7.5))),
                 List.of(new FleetSetup("red", List.of(ship("red-1", "red", 0, 0, 0, "bot", ENGINE_FULL, 0, 99)))),
                 List.of(new Vector2(0, 0))));
         var trace = new java.util.ArrayList<String>();
@@ -4652,7 +4652,7 @@ class GameSessionTest {
 
     @Test
     void asternMovementCanLeaveBowGroundingWhenSternIsClear() {
-        WorldMap worldMap = new WorldMap(9003, List.of(testIsland("bow-rock", 0, 5.2, 2.5, 2.5)));
+        WorldMap worldMap = new WorldMap(9003, List.of(testIsland("bow-rock", 0, 15.6, 7.5, 7.5)));
         Vehicle ship = new TorpedoBoat("red-1", "red", new Vector2(0, 0), 0, "player-test");
 
         assertTrue(navigationService.isShipBlocked(ship.position(), ship.heading(), worldMap));
@@ -4677,7 +4677,7 @@ class GameSessionTest {
 
     @Test
     void playerReversePositionIsAcceptedWhileBowStillTouchesLand() {
-        WorldMap map = new WorldMap(9003, List.of(testIsland("bow-rock", 0, 5.2, 2.5, 2.5)));
+        WorldMap map = new WorldMap(9003, List.of(testIsland("bow-rock", 0, 15.6, 7.5, 7.5)));
         Vehicle ship = new TorpedoBoat("red-1", "red", new Vector2(0, 0), 0, "player-test");
         Vector2 requested = new Vector2(0, -0.2);
         assertTrue(navigationService.isShipBlocked(requested, 0, map));
@@ -5795,8 +5795,9 @@ class GameSessionTest {
     void boatAtIslandCornerActuallyTurnsBackAndReachesEnemyAroundTheShortEnd() {
         var map = new WorldMap(9106, List.of(testIsland("long-island", 0, 0, 80, 220)));
         var session = new GameSession(new GameSetup("short-island-detour", map, List.of(
-                new FleetSetup("red", List.of(ship("boat", "red", -65, -150, 0, "bot", ENGINE_STOP, 0, 9999))),
-                new FleetSetup("blue", List.of(ship("enemy", "blue", 65, -150, 0, "scenario", ENGINE_STOP, 0, 9999)))),
+                // Clear of the coast with the whole hull (24 long), not only its centre.
+                new FleetSetup("red", List.of(ship("boat", "red", -80, -150, 0, "bot", ENGINE_STOP, 0, 9999))),
+                new FleetSetup("blue", List.of(ship("enemy", "blue", 80, -150, 0, "scenario", ENGINE_STOP, 0, 9999)))),
                 List.of(new Vector2(-500, -500), new Vector2(500, -500))));
         boolean passedSouthernTip = false, reached = false;
         double furthestNorth = -150;

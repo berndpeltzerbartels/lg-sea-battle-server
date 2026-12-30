@@ -7,6 +7,8 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
   protected Vector2 position;
   protected double y, heading, speed, turnVelocity;
   protected int engineOrder = 2, rudderDegrees;
+  /** The rudder angle last ordered; with a hand-turned wheel the rudder follows it over time. */
+  protected int rudderOrder;
   protected String controlledBy;
   protected String state = "active";
   private int torpedoesRemaining = 12;
@@ -239,7 +241,13 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
   final void applyCommand(int engine, int rudder) {
     if (!"active".equals(state)) return;
     engineOrder = MathSupport.clamp(engine, 0, 8);
-    rudderDegrees = MathSupport.clamp(rudder, -maxRudderDegrees(), maxRudderDegrees());
+    rudderOrder = MathSupport.clamp(rudder, -maxRudderDegrees(), maxRudderDegrees());
+    if (wheelDegreesPerSecond() <= 0) rudderDegrees = rudderOrder;
+  }
+
+  /** Above zero: a bot turns the wheel like a person, at most this fast; otherwise orders act at once. */
+  protected double wheelDegreesPerSecond() {
+    return 0;
   }
 
   boolean applyGlancingRamBackoff(double now) {
@@ -264,8 +272,8 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
     boolean implausible = position.distanceTo(requested) > 90;
     boolean blocked =
         !isScoutPlane()
-            && navigation.isShipBlocked(requested, update.heading(), world)
-            && navigation.isShipMovementBlocked(requested, update.heading(), update.speed(), world);
+            && navigation.isShipBlocked(this, requested, update.heading(), world)
+            && navigation.isShipMovementBlocked(this, requested, update.heading(), update.speed(), world);
     if ((!update.debugTeleport() && implausible) || blocked) {
       applyCommand(update.engineOrder(), update.rudderDegrees());
       return;

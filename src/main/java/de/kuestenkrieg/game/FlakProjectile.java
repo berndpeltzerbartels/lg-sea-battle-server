@@ -11,6 +11,8 @@ final class FlakProjectile {
     private final String teamId;
     private final String shipId;
     private final String shooterPlayerId;
+
+    String shooterPlayerId() { return shooterPlayerId; }
     private final double originX;
     private final double originY;
     private final double originZ;

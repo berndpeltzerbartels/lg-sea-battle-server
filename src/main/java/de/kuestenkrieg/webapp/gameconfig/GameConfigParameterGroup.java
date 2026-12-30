@@ -4,5 +4,6 @@ package de.kuestenkrieg.webapp.gameconfig;
 public enum GameConfigParameterGroup {
     TORPEDO_BOAT_BOT,
     SUBMARINE_BOT,
-    FLEET
+    FLEET,
+    DESTROYER_BOT
 }

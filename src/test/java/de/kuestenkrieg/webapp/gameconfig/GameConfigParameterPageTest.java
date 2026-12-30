@@ -117,6 +117,29 @@ class GameConfigParameterPageTest {
         assertEquals("JSON test",client.getDocument().getInputElementById("profile-name").getValue());
         assertTrue(profiles.findAll().isEmpty());assertEquals(before,service.findAll());assertEquals(0,game.restarts);
     }
+    @Test void destroyerGunnerValuesShowInMetersAndDegreesAndSaveLive() throws Exception {
+        var service=service();var client=context(service,"ADMIN").openPage("/admin/game-config.html");
+        var document=client.getDocument();
+        assertEquals(14000,Double.parseDouble(document.getInputElementById("ddCannonRange").getValue()),1e-9);
+        assertEquals(Math.toDegrees(.006),Double.parseDouble(document.getInputElementById("ddCannonSpread").getValue()),1e-9);
+        assertEquals(1,Double.parseDouble(document.getInputElementById("ddTraverseFactor").getValue()));
+        document.getInputElementById("profile-name").setValue("Slow gunners");
+        document.getInputElementById("ddTraverseFactor").setValue("0.5");
+        document.getInputElementById("ddCannonRange").setValue("10000");
+        document.getElementById("save-config").click();service.refresh();
+        assertEquals(.5,service.current().destroyerBot().traverseFactor());
+        assertEquals(500,service.current().destroyerBot().cannonRange(),1e-9);
+        assertEquals(1,profiles.findAll().size());
+    }
+    @Test void destroyerGunnersCannotTurnFasterThanAHuman() throws Exception {
+        var service=service();var client=context(service,"ADMIN").openPage("/admin/game-config.html");
+        var document=client.getDocument();
+        document.getInputElementById("profile-name").setValue("Fast gunners");
+        document.getInputElementById("ddTraverseFactor").setValue("1.5");
+        document.getElementById("save-config").click();service.refresh();
+        assertEquals(1,service.current().destroyerBot().traverseFactor());
+        assertEquals(0,profiles.findAll().size());
+    }
     @Test void submarineAndTorpedoBoatEditorValuesSaveAndExportIndependently() throws Exception {
         var service=service();var client=context(service,"ADMIN").openPage("/admin/game-config.html");
         var document=client.getDocument();

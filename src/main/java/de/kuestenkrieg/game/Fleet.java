@@ -28,6 +28,28 @@ final class Fleet {
         intendedSubmarineCount = (int) ships.stream().filter(Vehicle::isSubmarine).count();
     }
 
+    /** The colour's bot destroyer stays with its bot; people join it as gunners instead of taking it over. */
+    boolean isBotDestroyerSlot(Vehicle vehicle) {
+        return Destroyer.TYPE.equals(slotVehicleTypes.get(vehicle.id()));
+    }
+
+    /** Turns one bot torpedo boat into the colour's bot destroyer, keeping the fleet size. */
+    void designateBotDestroyer() {
+        if (ships.stream().anyMatch(this::isBotDestroyerSlot)) return;
+        ships.stream().filter(v -> v.isBotControlled() && "torpedo-boat".equals(v.vehicleType())
+                        && "torpedo-boat".equals(intendedVehicleType(v)))
+                .findFirst().ifPresent(v -> restoreSlotAs(v, Destroyer.TYPE));
+    }
+
+    /** Gives a bot destroyer's crew a handle for the weapon commands; the bot keeps the helm. */
+    boolean bindCrew(String crewKey, String shipId) {
+        boolean available = activeShips().stream().anyMatch(v -> v.id().equals(shipId) && v.isBotControlled() && isBotDestroyerSlot(v));
+        if (available) activeShipIdByPlayerId.put(crewKey, shipId);
+        return available;
+    }
+
+    void unbindCrew(String crewKey) { activeShipIdByPlayerId.remove(crewKey); }
+
     String intendedVehicleType(Vehicle vehicle) {
         return slotVehicleTypes.getOrDefault(vehicle.id(), vehicle.vehicleType());
     }
@@ -85,6 +107,7 @@ final class Fleet {
         List<Vehicle> availableShips = activeShips().stream()
                 .filter(ship -> "bot".equals(ship.controlledBy()))
                 .filter(ship -> !ship.isScoutPlane())
+                .filter(ship -> !isBotDestroyerSlot(ship))
                 .toList();
         // Prefer the chosen type instead of permanently converting another fleet slot on every login.
         List<Vehicle> matchingShips = vehicleType == null ? List.of() : availableShips.stream()
@@ -106,7 +129,8 @@ final class Fleet {
     Optional<Vehicle> assignExistingVehicle(String player, String preferredType) {
         var current = assignedShip(player);
         if (current.isPresent()) return current;
-        var available = activeShips().stream().filter(Vehicle::isBotControlled).toList();
+        var available = activeShips().stream().filter(Vehicle::isBotControlled)
+                .filter(v -> !isBotDestroyerSlot(v)).toList();
         var selected = available.stream().filter(v -> v.vehicleType().equals(preferredType)).findFirst()
                 .or(() -> available.stream().filter(v -> v instanceof TorpedoBoat).findFirst()
                         // A player's destroyer takes over a torpedo boat's hull and position.
