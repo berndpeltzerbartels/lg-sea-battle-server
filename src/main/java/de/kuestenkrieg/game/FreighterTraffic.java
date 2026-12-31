@@ -6,22 +6,31 @@ import java.util.*;
 
 /**
  * Freighters on fixed sea lanes. The lane network is computed once per world map: a set of
- * points in open water, spread over the map, linked where the straight line between them stays
- * clear of land. Each tick a freighter only steers for its next point; it never plans a route
+ * points in open water near the islands (in the channels and along the edge of the land, never far
+ * out at sea), linked where the straight line between them stays clear of land and close to it. Each tick a freighter only steers for its next point; it never plans a route
  * around land and never runs the bot logic. Variation comes from the many point pairs, a side
  * offset per freighter, its cruising speed and staggered starts.
  */
 final class FreighterTraffic {
   static final int PER_FLEET = 3;
   /** Lane points: how many, how much open water around each, and how far apart at least. */
-  private static final int NODE_COUNT = 26;
+  private static final int NODE_COUNT = 80;
   private static final double NODE_CLEARANCE = 45;
   private static final double MIN_NODE_SPACING = 250;
   private static final double GRID_STEP = 45;
   private static final int LINKS_PER_NODE = 4;
-  /** Free water to each side of a lane and the largest side offset a freighter keeps from it. */
+  /** Lane points lie at most this far from land, lane lines at most this far (the open sea looks empty). */
+  private static final double MAX_NODE_LAND_DISTANCE = 250;
+  private static final double MAX_LANE_LAND_DISTANCE = 400;
+  /** Free water to each side of a lane; freighters keep to the starboard side of it (right-hand traffic). */
   private static final double LANE_HALF_WIDTH = 30;
-  private static final double MAX_LANE_OFFSET = 15;
+  private static final double MIN_LANE_OFFSET = 8;
+  private static final double MAX_LANE_OFFSET = 20;
+  /** Turn to starboard for a ship whose predicted closest approach is this near within this time. */
+  private static final double GIVE_WAY_DISTANCE = 35;
+  private static final double GIVE_WAY_SECONDS = 45;
+  private static final double GIVE_WAY_RANGE = 450;
+  private static final double GIVE_WAY_TURN = Math.toRadians(35);
   /** A route has at least this length, so freighters cross the map instead of shuttling. */
   private static final double MIN_ROUTE_LENGTH = 1400;
   private static final double ARRIVAL_RADIUS = 70;
@@ -94,6 +103,7 @@ final class FreighterTraffic {
       target = laneTarget(freighter);
     }
     double desired = bearing(freighter.position(), target);
+    if (mustGiveWay(freighter, ships)) desired += GIVE_WAY_TURN;
     int rudder = BotHelm.rudder(freighter.heading(), freighter.turnVelocity(), freighter.speed(), desired);
     int engine = now < freighter.underFireUntil ? ENGINE_FULL : freighter.cruiseOrder;
     // Cheap safety: stop for a ship close ahead, or when the bow would run onto land.
@@ -101,6 +111,30 @@ final class FreighterTraffic {
         || navigation.isShipMovementBlocked(freighter, freighter.position(), freighter.heading(), Math.max(1, freighter.speed()), world))
       engine = ENGINE_STOP;
     freighter.applyCommand(engine, rudder);
+  }
+
+  /**
+   * A ship on a collision course: its predicted closest approach (both holding course and speed) is near
+   * and soon. The freighter then turns to starboard, as the rules of the road ask of both in a head-on meeting.
+   */
+  private static boolean mustGiveWay(Freighter freighter, List<Vehicle> ships) {
+    Vector2 own = Vector2.fromHeading(freighter.heading()).scale(freighter.speed());
+    for (Vehicle other : ships) {
+      if (other == freighter || !"active".equals(other.state()) || other.isScoutPlane() || other.y() < -4) continue;
+      double dx = other.position().x() - freighter.position().x(), dz = other.position().z() - freighter.position().z();
+      if (Math.abs(dx) > GIVE_WAY_RANGE || Math.abs(dz) > GIVE_WAY_RANGE) continue;
+      Vector2 theirs = Vector2.fromHeading(other.heading()).scale(other.speed());
+      double vx = theirs.x() - own.x(), vz = theirs.z() - own.z();
+      double closing = vx * vx + vz * vz;
+      if (closing < 1e-6) continue;
+      double t = -(dx * vx + dz * vz) / closing;
+      if (t <= 0 || t > GIVE_WAY_SECONDS) continue;
+      double cx = dx + vx * t, cz = dz + vz * t;
+      // Only ships ahead of the beam: one overtaking from astern must keep clear itself.
+      if (dx * own.x() + dz * own.z() <= 0) continue;
+      if (cx * cx + cz * cz < GIVE_WAY_DISTANCE * GIVE_WAY_DISTANCE) return true;
+    }
+    return false;
   }
 
   private static boolean trafficClear(Freighter freighter, List<Vehicle> ships) {
@@ -160,7 +194,7 @@ final class FreighterTraffic {
     }
     freighter.lane = List.copyOf(lane);
     freighter.laneIndex = 0;
-    freighter.laneOffset = (random.nextDouble() * 2 - 1) * MAX_LANE_OFFSET;
+    freighter.laneOffset = MIN_LANE_OFFSET + random.nextDouble() * (MAX_LANE_OFFSET - MIN_LANE_OFFSET);
     freighter.cruiseOrder = random.nextInt(3) == 0 ? ENGINE_TWO_THIRDS : ENGINE_HALF;
   }
 
@@ -225,11 +259,15 @@ final class FreighterTraffic {
       minZ = Math.min(minZ, land.z() - land.rz());
       maxZ = Math.max(maxZ, land.z() + land.rz());
     }
+    // Also the water just off the outer coasts, for lanes along the edge of the islands.
+    minX -= MAX_NODE_LAND_DISTANCE; maxX += MAX_NODE_LAND_DISTANCE;
+    minZ -= MAX_NODE_LAND_DISTANCE; maxZ += MAX_NODE_LAND_DISTANCE;
+    LandDistance landDistance = new LandDistance(world, minX, maxX, minZ, maxZ);
     List<Vector2> candidates = new ArrayList<>();
     for (double x = minX; x <= maxX; x += GRID_STEP)
       for (double z = minZ; z <= maxZ; z += GRID_STEP) {
         Vector2 point = new Vector2(x, z);
-        if (openWater(point, NODE_CLEARANCE, world)) candidates.add(point);
+        if (landDistance.at(point) <= MAX_NODE_LAND_DISTANCE && openWater(point, NODE_CLEARANCE, world)) candidates.add(point);
       }
     if (candidates.size() < 3) return new Network(List.of(), List.of());
     // Farthest-point sampling spreads the lane points over the whole sea area.
@@ -259,7 +297,7 @@ final class FreighterTraffic {
       for (int j : byDistance) {
         if (added >= LINKS_PER_NODE) break;
         if (links.get(i).contains(j)) { added++; continue; }
-        if (!laneClear(nodes.get(i), nodes.get(j), world)) continue;
+        if (!laneClear(nodes.get(i), nodes.get(j), world, landDistance)) continue;
         links.get(i).add(j);
         links.get(j).add(i);
         added++;
@@ -309,17 +347,64 @@ final class FreighterTraffic {
     return true;
   }
 
-  private static boolean laneClear(Vector2 from, Vector2 to, WorldMap world) {
+  private static boolean laneClear(Vector2 from, Vector2 to, WorldMap world, LandDistance landDistance) {
     double heading = bearing(from, to);
     Vector2 right = new Vector2(Math.cos(heading), -Math.sin(heading));
     double length = from.distanceTo(to);
     int steps = Math.max(1, (int) Math.ceil(length / 25));
     for (int i = 0; i <= steps; i++) {
       Vector2 point = from.add(to.subtract(from).scale((double) i / steps));
+      if (landDistance.at(point) > MAX_LANE_LAND_DISTANCE) return false;
       for (double side : new double[] {-LANE_HALF_WIDTH, 0, LANE_HALF_WIDTH})
         if (isLand(point.add(right.scale(side)), world)) return false;
     }
     return true;
+  }
+
+  /**
+   * Approximate distance to the nearest land on the network grid: one land test per cell, then a
+   * chamfer pass (orthogonal step 1, diagonal 1.41). Outside the grid counts as far from land.
+   */
+  static final class LandDistance {
+    private final double minX, minZ;
+    private final int nx, nz;
+    private final double[] distance;
+
+    LandDistance(WorldMap world, double minX, double maxX, double minZ, double maxZ) {
+      this.minX = minX;
+      this.minZ = minZ;
+      nx = (int) Math.ceil((maxX - minX) / GRID_STEP) + 1;
+      nz = (int) Math.ceil((maxZ - minZ) / GRID_STEP) + 1;
+      distance = new double[nx * nz];
+      for (int ix = 0; ix < nx; ix++)
+        for (int iz = 0; iz < nz; iz++)
+          distance[ix * nz + iz] = isLand(new Vector2(minX + ix * GRID_STEP, minZ + iz * GRID_STEP), world) ? 0 : Double.POSITIVE_INFINITY;
+      double d = GRID_STEP, diagonal = GRID_STEP * Math.sqrt(2);
+      for (int ix = 0; ix < nx; ix++)
+        for (int iz = 0; iz < nz; iz++) {
+          double v = distance[ix * nz + iz];
+          if (ix > 0) v = Math.min(v, distance[(ix - 1) * nz + iz] + d);
+          if (iz > 0) v = Math.min(v, distance[ix * nz + iz - 1] + d);
+          if (ix > 0 && iz > 0) v = Math.min(v, distance[(ix - 1) * nz + iz - 1] + diagonal);
+          if (ix > 0 && iz < nz - 1) v = Math.min(v, distance[(ix - 1) * nz + iz + 1] + diagonal);
+          distance[ix * nz + iz] = v;
+        }
+      for (int ix = nx - 1; ix >= 0; ix--)
+        for (int iz = nz - 1; iz >= 0; iz--) {
+          double v = distance[ix * nz + iz];
+          if (ix < nx - 1) v = Math.min(v, distance[(ix + 1) * nz + iz] + d);
+          if (iz < nz - 1) v = Math.min(v, distance[ix * nz + iz + 1] + d);
+          if (ix < nx - 1 && iz < nz - 1) v = Math.min(v, distance[(ix + 1) * nz + iz + 1] + diagonal);
+          if (ix < nx - 1 && iz > 0) v = Math.min(v, distance[(ix + 1) * nz + iz - 1] + diagonal);
+          distance[ix * nz + iz] = v;
+        }
+    }
+
+    double at(Vector2 point) {
+      int ix = (int) Math.round((point.x() - minX) / GRID_STEP), iz = (int) Math.round((point.z() - minZ) / GRID_STEP);
+      if (ix < 0 || iz < 0 || ix >= nx || iz >= nz) return Double.POSITIVE_INFINITY;
+      return distance[ix * nz + iz];
+    }
   }
 
   /** Land including the shallow margin ships may not enter: the same test the hull probes use. */
