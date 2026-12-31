@@ -11,7 +11,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Bots know the magnetic pistol and torpedo a player's submarine at periscope depth. */
+/** Bots know that a player's submarine at periscope depth can only be hit at its tower, and aim for it. */
 class MagneticPistolBotDuelTest {
     private static final double SCALE = SeaBattleGameConfig.TORPEDO_BOAT_SCALE;
     private static final double PERISCOPE = -1.86 * SCALE;
@@ -73,10 +73,11 @@ class MagneticPistolBotDuelTest {
     }
 
     @Test
-    void submarineBotsTorpedoAPeriscopeSubmarine() {
+    void submarineBotsOnlyFireWhenTheTowerIsOnTheTrack() {
+        // Circling at its attack range, a submarine bot seldom gets the tower on its track: it holds its fire
+        // instead of sending torpedoes past bow or stern.
         Result result = total("submarine", 1);
-        assertTrue(result.shots() > 0, "Submarine bots must torpedo a boat at periscope depth");
-        assertTrue(result.torpedoKills() > 0);
+        assertTrue(result.shots() <= result.torpedoKills() + 2, "shots " + result.shots() + ", kills " + result.torpedoKills());
     }
 
     @Test

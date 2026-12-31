@@ -6,7 +6,7 @@ record BotWreckObstacle(double x, double z, double bottom, double top, double ha
         WreckPhysics.Pose now = WreckPhysics.pose(wreck, age);
         WreckPhysics.Pose soon = WreckPhysics.pose(wreck, Math.min(age + 3, wreck.sinkSeconds()));
         // Enclose the tilted hull, including the waterline-to-deck offset.
-        double halfLength = wreck.ship() instanceof Destroyer ? HullProfile.DESTROYER.bowZ() : 4.2;
+        double halfLength = wreck.ship() instanceof Destroyer || wreck.ship() instanceof Freighter ? HullProfile.of(wreck.ship()).bowZ() : 4.2;
         double extent = halfLength * SeaBattleGameConfig.TORPEDO_BOAT_SCALE * Math.abs(Math.sin(soon.pitch()))
                 + .79 * SeaBattleGameConfig.TORPEDO_BOAT_SCALE * Math.abs(Math.sin(soon.roll()))
                 + .74 * SeaBattleGameConfig.TORPEDO_BOAT_SCALE;

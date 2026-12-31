@@ -36,6 +36,8 @@ public final class GameSession {
     private final List<Wreck> wrecks = new ArrayList<>();
     private long nextWreckId;
     private final Map<String, HullPose> previousWreckTargets = new HashMap<>();
+    /** Until when a ship stopped at a sinking hull is not stopped again by it (ship id | wreck id). */
+    private final Map<String, Double> wreckStopUntil = new HashMap<>();
     private double previousWreckCheckTime;
     private record PendingDepthCharge(String shipId, String playerId, int lane, double at) {}
     private final List<PendingDepthCharge> pendingDepthCharges = new ArrayList<>();
@@ -1361,19 +1363,22 @@ public final class GameSession {
                 }
 
                 double collisionSpeed = ramCollisionSpeed(left, right);
-                if (left.isSubmarine() || right.isSubmarine()) {
-                    resolveSubmarineHullRamCollision(left, right, collisionSpeed);
-                    continue;
-                }
-
                 if (collisionSpeed < ramDamageMinClosingSpeed(left, right)) {
-                    resolveGlancingRam(left, right);
+                    if (left.isSubmarine() || right.isSubmarine()) {
+                        stopAfterRamImpact(left);
+                        stopAfterRamImpact(right);
+                    } else {
+                        resolveGlancingRam(left, right);
+                    }
                     continue;
                 }
 
-                // A destroyer always wins against a torpedo boat; it only stops. Freighter against
-                // destroyer keeps the symmetric rules below.
-                if (resolveDestroyerOverTorpedoBoat(left, right)) {
+                // The heavier class always wins and only stops; equal classes use the rules below.
+                int leftRank = hullRamRank(left), rightRank = hullRamRank(right);
+                if (leftRank != rightRank) {
+                    Vehicle winner = leftRank < rightRank ? left : right;
+                    sinkShipByRam(winner == left ? right : left, winner);
+                    stopAfterRamImpact(winner);
                     continue;
                 }
 
@@ -1443,6 +1448,18 @@ public final class GameSession {
         if (left.isBotControlled() && right.isBotControlled()) {
             return;
         }
+        // Two boats at periscope depth: whoever rams, both go down.
+        if (ramAtPeriscopeDepth(left) && ramAtPeriscopeDepth(right)) {
+            if (!submarineBowHit(left, right) && !submarineBowHit(right, left)) return;
+            if (ramCollisionSpeed(left, right) < SUBMARINE_RAM_DAMAGE_MIN_CLOSING_SPEED) {
+                stopAfterRamImpact(left);
+                stopAfterRamImpact(right);
+                return;
+            }
+            sinkShipByRam(left, right);
+            sinkShipByRam(right, left);
+            return;
+        }
         boolean leftSubmarineSinks = ramAtPeriscopeDepth(left)
                 && (periscopeRamHit(right, left) || periscopeHitsSurfaceHull(left, right));
         boolean rightSubmarineSinks = ramAtPeriscopeDepth(right)
@@ -1491,6 +1508,10 @@ public final class GameSession {
         if (!ramBelowSurface(attacker) || !ramBelowSurface(target)) {
             return false;
         }
+        return submarineBowHit(attacker, target);
+    }
+
+    private boolean submarineBowHit(Vehicle attacker, Vehicle target) {
         for (double bowOffset : List.of(RAM_BOW_OFFSET, RAM_BOW_OFFSET - 1.15, RAM_BOW_OFFSET - 2.3)) {
             Vector2 attackerBow = attacker.position()
                     .add(Vector2.fromHeading(attacker.heading()).scale(bowOffset * TORPEDO_BOAT_MODEL_SCALE));
@@ -1501,24 +1522,14 @@ public final class GameSession {
         return false;
     }
 
-    private void resolveSubmarineHullRamCollision(Vehicle left, Vehicle right, double collisionSpeed) {
-        if (collisionSpeed < SUBMARINE_RAM_DAMAGE_MIN_CLOSING_SPEED) {
-            stopAfterRamImpact(left);
-            stopAfterRamImpact(right);
-            return;
-        }
-        if (left.isSubmarine() && right.isSubmarine()) {
-            sinkShipByRam(left, right);
-            sinkShipByRam(right, left);
-            return;
-        }
-        if (left.isSubmarine()) {
-            sinkShipByRam(left, right);
-            stopAfterRamImpact(right);
-            return;
-        }
-        sinkShipByRam(right, left);
-        stopAfterRamImpact(left);
+    /**
+     * Ramming rank on the surface: freighter and destroyer, then torpedo boat, then a surfaced submarine.
+     * (A submarine at periscope depth always loses to a surface hull; that is handled before.)
+     */
+    static int hullRamRank(Vehicle ship) {
+        if (ship instanceof Freighter || ship instanceof Destroyer) return 1;
+        if (ship.isSubmarine()) return 3;
+        return 2;
     }
 
     private void preventNewBotHullOverlap(SurfaceVehicle left, SurfaceVehicle right, NavigationService navigation) {
@@ -1620,24 +1631,6 @@ public final class GameSession {
         } else {
             ship.glanceOff(headingImpulse, 0.55);
         }
-    }
-
-    private boolean resolveDestroyerOverTorpedoBoat(Vehicle left, Vehicle right) {
-        if (left instanceof Destroyer && isPlainTorpedoBoat(right)) {
-            sinkShipByRam(right, left);
-            stopAfterRamImpact(left);
-            return true;
-        }
-        if (right instanceof Destroyer && isPlainTorpedoBoat(left)) {
-            sinkShipByRam(left, right);
-            stopAfterRamImpact(right);
-            return true;
-        }
-        return false;
-    }
-
-    private static boolean isPlainTorpedoBoat(Vehicle ship) {
-        return ship instanceof TorpedoBoat && !(ship instanceof Destroyer);
     }
 
     private void resolveSideRamBySpeed(Vehicle left, Vehicle right) {
@@ -1895,8 +1888,9 @@ public final class GameSession {
                         recordTorpedoImpact(torpedo, "ship-hit", ship.id());
                     });
             if (!"running".equals(torpedo.state()) || torpedo.y() < -1) continue;
-            // Magnetic pistol: a flat torpedo running over a submarine at periscope depth detonates above it.
-            // Only active submarines near the track are looked at, so ordinary rounds pay almost nothing.
+            // A submarine at periscope depth can only be hit at its tower: a flat torpedo running over the
+            // tower detonates there, one passing over bow or stern does not. Only active submarines near the
+            // track are looked at, so ordinary rounds pay almost nothing.
             allShips().stream()
                     .filter(Vehicle::isSubmarine)
                     .filter(ship -> "active".equals(ship.state()))
@@ -1920,13 +1914,13 @@ public final class GameSession {
                 && runtimeConfig.submarineBot().magneticPistolProbability() > 0;
     }
 
-    /** Whether the segment a-b crosses the boat's magnetic footprint (a rectangle in the boat's frame). */
+    /** Whether the segment a-b crosses the tower's footprint (a rectangle in the boat's frame). */
     private boolean segmentCrossesMagneticField(Vector2 a, Vector2 b, Vehicle submarine) {
         LocalHullPoint p = localHullPoint(a, submarine), q = localHullPoint(b, submarine);
         double t0 = 0, t1 = 1;
         double[] delta = {q.right() - p.right(), q.forward() - p.forward()};
-        double[] start = {p.right(), p.forward()};
-        double[] half = {MAGNETIC_PISTOL_HALF_WIDTH, MAGNETIC_PISTOL_HALF_LENGTH};
+        double[] start = {p.right(), p.forward() - TOWER_HIT_CENTER_Z};
+        double[] half = {TOWER_HIT_HALF_WIDTH, TOWER_HIT_HALF_LENGTH};
         for (int axis = 0; axis < 2; axis++) {
             if (Math.abs(delta[axis]) < 1e-12) {
                 if (Math.abs(start[axis]) > half[axis]) return false;
@@ -1941,16 +1935,23 @@ public final class GameSession {
         return true;
     }
 
-    /** Bots know the magnetic pistol: a boat at periscope depth is a torpedo target for a flat shot. */
+    /**
+     * Bots know that a boat at periscope depth is a target for a flat shot only at its tower: the intercept
+     * test before firing uses the same tower footprint.
+     */
     boolean botMayTorpedo(Vehicle shooter, Vehicle target) {
         if (!target.isAtPeriscopeDepth()) return true;
         double launchY = shooter.isSubmarine() && shooter.y() < -1.87 * TORPEDO_BOAT_MODEL_SCALE ? -2 : .05;
         return magneticPistolCanReach(launchY, target);
     }
 
-    /** Half width of the hull footprint in model units plus the reach of the magnetic field. */
-    private static final double MAGNETIC_PISTOL_HALF_WIDTH = .62 + .4;
-    private static final double MAGNETIC_PISTOL_HALF_LENGTH = 5.02;
+    /**
+     * The tower's footprint in model units (SubmarineProjectileGeometry: from -0.86 to 0.80 along the boat,
+     * 0.61 wide) plus the torpedo's own reach of 0.15.
+     */
+    private static final double TOWER_HIT_CENTER_Z = -.03;
+    private static final double TOWER_HIT_HALF_LENGTH = .83 + .15;
+    private static final double TOWER_HIT_HALF_WIDTH = .9 * .61 / 2 + .028 + .15;
 
     boolean magneticPistolFires(Torpedo torpedo, Vehicle submarine) {
         if (!magneticPistolCanReach(torpedo.y(), submarine)) return false;
@@ -2635,7 +2636,7 @@ public final class GameSession {
         List<BotWreckObstacle> obstacles = new ArrayList<>();
         for (Wreck wreck : wrecks) {
             double age = nowSeconds - wreck.sunkAt();
-            if (!(wreck.ship() instanceof TorpedoBoat) || age < 0 || age >= wreck.sinkSeconds()) continue;
+            if (wreck.ship().isScoutPlane() || age < 0 || age >= wreck.sinkSeconds()) continue;
             obstacles.add(BotWreckObstacle.of(wreck, age));
         }
         return obstacles;
@@ -2652,7 +2653,7 @@ public final class GameSession {
             if (previous == null || previous.lifeId() != current.lifeId()) previous = current;
             for (Wreck wreck : hazards) {
                 if (!"active".equals(target.state())) break;
-                if (!(wreck.ship() instanceof TorpedoBoat)) continue;
+                if (wreck.ship().isScoutPlane() || wreck.ship().id().equals(target.id())) continue;
                 double age = nowSeconds - wreck.sunkAt();
                 if (age < 0 || age-elapsed >= wreck.sinkSeconds()) continue;
                 double startAge=Math.max(0,age-elapsed);
@@ -2671,14 +2672,20 @@ public final class GameSession {
                     double targetF=elapsed>0 ? MathSupport.clamp((wreck.sunkAt()+sampleAge-previousWreckCheckTime)/elapsed,0,1) : 1;
                     HullPose sample = previous.interpolate(current, targetF);
                     if (!WreckPhysics.hits(wreck,sampleAge,sample)) continue;
-                    if (sinkShip(target, null)) {
-                        ramHits.add(new RamHitSnapshot("wreck-hit-"+wreck.id()+"-"+target.id()+"-"+current.lifeId(),
-                                wreck.ship().teamId(),wreck.ship().id(),target.id(),sample.x(),sample.z(),nowSeconds,"wreck-collision"));
+                    // Any sinking hull drags a submarine down; every other ship is only stopped by it.
+                    if (target.isSubmarine()) {
+                        if (sinkShip(target, null)) {
+                            ramHits.add(new RamHitSnapshot("wreck-hit-"+wreck.id()+"-"+target.id()+"-"+current.lifeId(),
+                                    wreck.ship().teamId(),wreck.ship().id(),target.id(),sample.x(),sample.z(),nowSeconds,"wreck-collision"));
+                        }
+                    } else {
+                        stopAtWreck(target, wreck, endAge);
                     }
                     break;
                 }
             }
         }
+        if (!wreckStopUntil.isEmpty()) wreckStopUntil.values().removeIf(until -> until < nowSeconds);
         previousWreckTargets.clear();
         allShips().stream().filter(ship -> "active".equals(ship.state()))
                 .forEach(ship -> previousWreckTargets.put(ship.id(), new HullPose(ship)));
@@ -2686,6 +2693,25 @@ public final class GameSession {
     }
 
 
+
+    /**
+     * A surface ship running into a sinking hull stops, like at the coast: only while it moves toward the
+     * hull, so it can always back off or turn away, and at most once a second per hull. The client stops
+     * its own ship on the "wreck-stop" hit.
+     */
+    private void stopAtWreck(Vehicle ship, Wreck wreck, double age) {
+        WreckPhysics.Pose pose = WreckPhysics.pose(wreck, age);
+        double toX = pose.x() - ship.position().x(), toZ = pose.z() - ship.position().z();
+        Vector2 velocity = Vector2.fromHeading(ship.heading()).scale(ship.speed());
+        if (Math.abs(ship.speed()) < .3 || toX * velocity.x() + toZ * velocity.z() <= 0) return;
+        String key = ship.id() + "|" + wreck.id();
+        if (wreckStopUntil.getOrDefault(key, Double.NEGATIVE_INFINITY) > nowSeconds) return;
+        wreckStopUntil.put(key, nowSeconds + 1);
+        ship.stopAfterRamImpact();
+        ramHits.add(new RamHitSnapshot("wreck-stop-" + wreck.id() + "-" + ship.id() + "-" + Math.round(nowSeconds * 1000),
+                ship.teamId(), ship.id(), wreck.ship().id(), MathSupport.round(ship.position().x()),
+                MathSupport.round(ship.position().z()), MathSupport.round(nowSeconds), "wreck-stop"));
+    }
 
     private void recordRamHit(Vehicle attacker, Vehicle target) {
         ramHits.add(new RamHitSnapshot(

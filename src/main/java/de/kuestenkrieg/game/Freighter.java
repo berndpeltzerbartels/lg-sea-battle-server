@@ -26,6 +26,12 @@ public final class Freighter extends SurfaceVehicle {
   double laneOffset;
   int cruiseOrder = GameRules.ENGINE_HALF;
   double underFireUntil;
+  /** Getting free after running onto the coast: where and when it last made headway, and the back-off. */
+  Vector2 progressPosition;
+  double progressTime;
+  double backOffUntil = Double.NEGATIVE_INFINITY;
+  int backOffRudder;
+  int backOffs;
 
   /** A freighter never runs the bot logic: "bot" (e.g. from a scenario script) becomes its lane steering. */
   public Freighter(String id, String team, Vector2 position, double heading, String controller) {
@@ -117,5 +123,8 @@ public final class Freighter extends SurfaceVehicle {
     lane = List.of();
     laneIndex = 0;
     underFireUntil = 0;
+    progressPosition = null;
+    backOffUntil = Double.NEGATIVE_INFINITY;
+    backOffs = 0;
   }
 }

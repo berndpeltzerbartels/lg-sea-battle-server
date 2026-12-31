@@ -31,6 +31,12 @@ final class FreighterTraffic {
   private static final double GIVE_WAY_SECONDS = 45;
   private static final double GIVE_WAY_RANGE = 450;
   private static final double GIVE_WAY_TURN = Math.toRadians(35);
+  /** No headway for this long with the engine ahead means aground: back off for a while, turning away. */
+  private static final double STUCK_SECONDS = 6;
+  private static final double STUCK_DISTANCE = 2;
+  private static final double BACK_OFF_SECONDS = 8;
+  /** After this many back-offs in a row the freighter takes a new route from the nearest lane point. */
+  private static final int BACK_OFFS_BEFORE_REROUTE = 3;
   /** A route has at least this length, so freighters cross the map instead of shuttling. */
   private static final double MIN_ROUTE_LENGTH = 1400;
   private static final double ARRIVAL_RADIUS = 70;
@@ -103,14 +109,52 @@ final class FreighterTraffic {
       target = laneTarget(freighter);
     }
     double desired = bearing(freighter.position(), target);
-    if (mustGiveWay(freighter, ships)) desired += GIVE_WAY_TURN;
+    if (mustGiveWay(freighter, ships) && openWaterAhead(freighter.position(), desired + GIVE_WAY_TURN, world))
+      desired += GIVE_WAY_TURN;
     int rudder = BotHelm.rudder(freighter.heading(), freighter.turnVelocity(), freighter.speed(), desired);
+    if (backingOff(freighter, rudder, now)) return;
     int engine = now < freighter.underFireUntil ? ENGINE_FULL : freighter.cruiseOrder;
     // Cheap safety: stop for a ship close ahead, or when the bow would run onto land.
     if (!trafficClear(freighter, ships)
         || navigation.isShipMovementBlocked(freighter, freighter.position(), freighter.heading(), Math.max(1, freighter.speed()), world))
       engine = ENGINE_STOP;
     freighter.applyCommand(engine, rudder);
+  }
+
+  /**
+   * Aground: the engine runs ahead but the hull has made no headway for a while (the coast takes back every
+   * step, and without speed the rudder does nothing). The freighter then goes astern with the rudder the
+   * other way, so the bow swings toward its course, and tries again; after repeated tries it re-routes.
+   */
+  private boolean backingOff(Freighter freighter, int rudder, double now) {
+    if (now < freighter.backOffUntil) {
+      freighter.applyCommand(ENGINE_ASTERN, freighter.backOffRudder);
+      return true;
+    }
+    if (freighter.progressPosition == null || freighter.position().distanceTo(freighter.progressPosition) > STUCK_DISTANCE) {
+      if (freighter.progressPosition != null && freighter.position().distanceTo(freighter.progressPosition) > 4 * STUCK_DISTANCE)
+        freighter.backOffs = 0;
+      freighter.progressPosition = freighter.position();
+      freighter.progressTime = now;
+      return false;
+    }
+    if (now - freighter.progressTime < STUCK_SECONDS) return false;
+    freighter.backOffs += 1;
+    if (freighter.backOffs > BACK_OFFS_BEFORE_REROUTE) {
+      freighter.backOffs = 0;
+      startRoute(freighter, nearestNode(freighter.position()));
+    }
+    freighter.backOffRudder = rudder == 0 ? 35 : -Integer.signum(rudder) * 35;
+    freighter.backOffUntil = now + BACK_OFF_SECONDS;
+    freighter.progressTime = now + BACK_OFF_SECONDS;
+    freighter.applyCommand(ENGINE_ASTERN, freighter.backOffRudder);
+    return true;
+  }
+
+  /** The giving-way turn must not head for the coast: open water 60 and 120 units along it. */
+  private static boolean openWaterAhead(Vector2 position, double heading, WorldMap world) {
+    Vector2 forward = Vector2.fromHeading(heading);
+    return !isLand(position.add(forward.scale(60)), world) && !isLand(position.add(forward.scale(120)), world);
   }
 
   /**
