@@ -59,6 +59,48 @@ class FreighterTest {
   }
 
   @Test
+  void theDuelWithFreighterGivesThePlayerTheBoatAndBringsTheSunkFreighterBack() throws Exception {
+    GameSession session = new GameSession(new DefaultGameSetupFactory(new WorldMapService()).setup("two-ship-duel-freighter", List.of()));
+    session.assignPlayerVehicle("player-test-1", "light", "torpedo-boat");
+    assertThrows(DuelSlotUnavailableException.class, () -> session.assignPlayerVehicle("player-test-2", "dark", "torpedo-boat"));
+    Freighter freighter = (Freighter) session.calculationShips().stream().filter(v -> v instanceof Freighter).findFirst().orElseThrow();
+    assertEquals("scenario", freighter.controlledBy());
+    assertEquals("player-test-1", session.calculationShips().stream().filter(v -> v.id().equals("light-S1")).findFirst().orElseThrow().controlledBy());
+    var radar = new RadarService();
+    var navigation = new NavigationService();
+    Vector2 start = freighter.position();
+    for (int tick = 0; tick < 300; tick++) session.update(.1, radar, navigation, session.worldMap());
+    assertTrue(freighter.position().distanceTo(start) > 20, "sails slowly: " + freighter.position());
+    assertFalse(BotGroundingTest.hullOverLand(freighter, session.worldMap()));
+
+    var sink = GameSession.class.getDeclaredMethod("sinkShip", Vehicle.class);
+    sink.setAccessible(true);
+    sink.invoke(session, freighter);
+    assertEquals("sunk", freighter.state());
+    int ticks = 0;
+    for (; ticks < 600 && !"active".equals(freighter.state()); ticks++) session.update(.1, radar, navigation, session.worldMap());
+    assertEquals("active", freighter.state(), "back after sinking");
+    assertTrue(ticks * .1 >= WreckPhysics.DURATION, "not before its wreck has gone under: " + ticks * .1);
+    assertTrue(freighter.position().distanceTo(new Vector2(195, -560)) < 1, "returns to its own start: " + freighter.position());
+    assertEquals(GameRules.ENGINE_ONE_THIRD, freighter.engineOrder());
+    assertEquals("scenario", freighter.controlledBy());
+    assertEquals(List.of(0.0, 0.0), freighter.hullTiltValue());
+  }
+
+  @Test
+  void aListingFreighterSinksOverItsLowSideFromItsListAndTrim() {
+    Freighter freighter = new Freighter("light-H1", "light", new Vector2(0, 0), 0, "scenario");
+    for (int hit = 0; hit < 3; hit++) freighter.takeHullHit(2, 3);
+    assertTrue(freighter.heelDegrees() > 0, "starboard down");
+    Wreck wreck = new Wreck("wreck-1", 0, freighter);
+    assertEquals(-1, wreck.sinkSide(), "starboard down is negative roll in the renderer");
+    WreckPhysics.Pose start = WreckPhysics.pose(wreck, 0);
+    assertEquals(-Math.toRadians(freighter.heelDegrees()), start.roll(), 1e-9);
+    assertEquals(Math.toRadians(freighter.trimDegrees()), start.pitch(), 1e-9);
+    assertEquals(-1.57, WreckPhysics.pose(wreck, WreckPhysics.DURATION).roll(), 1e-9);
+  }
+
+  @Test
   void hullHitsListTowardTheHitSideAndSettleByBowOrStern() {
     Freighter freighter = new Freighter("light-H1", "light", new Vector2(0, 0), 0, "scenario");
     assertFalse(freighter.takeHullHit(7, 1.2), "starboard, forward");
