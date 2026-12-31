@@ -265,6 +265,11 @@ final class WaterBotNavigation {
       vehicle.applyCommand(ENGINE_STOP, 0);
       return true;
     }
+    if (command.engineOrder() > ENGINE_STOP && !BotNavigation.forwardEscapeTrafficClear(vehicle, waterVehicles)) {
+      // Keep turning away from the coast, but without way on toward the friend ahead.
+      vehicle.applyCommand(ENGINE_STOP, command.rudder());
+      return true;
+    }
     command.apply(vehicle);
     return true;
   }

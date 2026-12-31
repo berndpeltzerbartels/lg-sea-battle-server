@@ -295,6 +295,21 @@ final class BotNavigation {
         return true;
     }
 
+    // The coast escape outranks ordinary avoidance. Only while it runs, this cheap check keeps it from
+    // driving its bow into a human fleet mate; bot friends already back off from each other on contact.
+    static boolean forwardEscapeTrafficClear(Vehicle vehicle, List<Vehicle> vehicles) {
+        Vector2 bow = Vector2.fromHeading(vehicle.heading());
+        for (Vehicle other : vehicles) {
+            if (other == vehicle || other.isBotControlled() || !"active".equals(other.state()) || other.isScoutPlane()
+                    || !other.teamId().equals(vehicle.teamId()) || !sameDepth(vehicle, other)) continue;
+            Vector2 offset = other.position().subtract(vehicle.position());
+            double along = offset.x() * bow.x() + offset.z() * bow.z();
+            double side = offset.x() * bow.z() - offset.z() * bow.x();
+            if (along > 0 && along < 2 * SHIP_LENGTH && Math.abs(side) < .75 * SHIP_LENGTH) return false;
+        }
+        return true;
+    }
+
     private static boolean sameDepth(Vehicle a, Vehicle b) {
         if (Math.abs(a.y() - b.y()) < 5) return true;
         // A friendly mast at periscope depth is still a surface collision obstacle.
