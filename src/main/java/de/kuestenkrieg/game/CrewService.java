@@ -511,11 +511,16 @@ public class CrewService {
     }
 
     public synchronized GameSnapshot motion(Command command) {
+        return motion(command, false);
+    }
+
+    /** debugTeleportAllowed: only the administrator's debug teleport skips the plausibility check. */
+    public synchronized GameSnapshot motion(Command command, boolean debugTeleportAllowed) {
         Crew c = authorized(command, "bridge");
         PlayerStateUpdate u = Objects.requireNonNull(command.motion());
         requireActive(c);
         return game.updatePlayerState(new PlayerStateUpdate(c.controller, c.team, u.x(), u.z(), u.heading(), u.speed(),
-                u.turnVelocity(), u.engineOrder(), u.rudderDegrees(), u.clientTime(), u.debugTeleport(), c.vehicleType,
+                u.turnVelocity(), u.engineOrder(), u.rudderDegrees(), u.clientTime(), u.debugTeleport() && debugTeleportAllowed, c.vehicleType,
                 0, 0, null, null, null, null, "surface"));
     }
 

@@ -96,22 +96,25 @@ public class SeaBattleClientController {
         return SeaBattleGameConfig.current();
     }
 
+    // The debug map's data (bot plans, water and spawn points) is for the administrator only, see DebugAccess.
     @Get("/game/debug/bot-navigation")
     @Produces(ContentType.JSON_UTF8)
-    public BotNavigationDebug getBotNavigationDebug() { return gameStateService.botNavigationDebug(); }
+    public ResponseEntity<?> getBotNavigationDebug(dev.meak.UserContext user) { return adminOnly(user, () -> gameStateService.botNavigationDebug()); }
 
     @Get("/game/debug/spawn-water-points")
     @Produces(ContentType.JSON_UTF8)
-    public List<Vector2> getSpawnWaterPoints() { return gameStateService.spawnWaterPoints(); }
+    public ResponseEntity<?> getSpawnWaterPoints(dev.meak.UserContext user) { return adminOnly(user, () -> gameStateService.spawnWaterPoints()); }
 
     @Get("/game/debug/water-points")
     @Produces(ContentType.JSON_UTF8)
-    public List<Vector2> getWaterPoints() { return gameStateService.waterPoints(); }
+    public ResponseEntity<?> getWaterPoints(dev.meak.UserContext user) { return adminOnly(user, () -> gameStateService.waterPoints()); }
 
     @Get("/game/debug/respawn-candidates")
     @Produces(ContentType.JSON_UTF8)
-    public List<Vector2> getRespawnCandidates() {
-        return gameStateService.respawnCandidates();
+    public ResponseEntity<?> getRespawnCandidates(dev.meak.UserContext user) { return adminOnly(user, () -> gameStateService.respawnCandidates()); }
+
+    private static ResponseEntity<?> adminOnly(dev.meak.UserContext user, java.util.function.Supplier<?> body) {
+        return DebugAccess.isAdmin(user) ? ResponseEntity.ok(body.get()) : ResponseEntity.status(403, "Admin only");
     }
 
     @Get("/game/state")
@@ -170,7 +173,7 @@ public class SeaBattleClientController {
 
     @Post("/game/player-state")
     @Produces(ContentType.JSON_UTF8)
-    public ResponseEntity<?> updatePlayerState(@RequestBody PlayerStateUpdate update) {
+    public ResponseEntity<?> updatePlayerState(@RequestBody PlayerStateUpdate update, dev.meak.UserContext user) {
         if (crew.managed(update.playerId())) return ResponseEntity.status(409, "Use crew motion or aim endpoint");
         String teamId = teamIdFor(update.playerId());
         if (teamId == null) {
@@ -188,7 +191,7 @@ public class SeaBattleClientController {
                 update.engineOrder(),
                 update.rudderDegrees(),
                 update.clientTime(),
-                update.debugTeleport(),
+                update.debugTeleport() && DebugAccess.isAdmin(user),
                 update.vehicleType(),
                 update.y(),
                 update.verticalSpeed(),

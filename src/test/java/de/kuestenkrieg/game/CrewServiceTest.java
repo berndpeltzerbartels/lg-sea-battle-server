@@ -36,7 +36,7 @@ class CrewServiceTest {
         return game.snapshot().ships().stream().filter(s -> s.id().equals(id)).findFirst().orElseThrow();
     }
 
-    @Test void bridgeDebugTeleportReachesServerButOrdinaryLargeJumpIsRejected() {
+    @Test void onlyTheAdministratorsDebugTeleportReachesTheServer() {
         var v = start();
         var before = ship(v.shipId());
         var navigation = new NavigationService();
@@ -44,13 +44,19 @@ class CrewServiceTest {
         while (navigation.isShipBlocked(target, before.heading(), game.worldMap())) {
             target = target.add(new Vector2(100, 0));
         }
-        for (boolean teleport : new boolean[]{false, true}) {
-            var motion = new PlayerStateUpdate(captain, "light", target.x(), target.z(), before.heading(), 0,
-                    0, 2, 0, 1, teleport, "torpedo-boat", 0, 0, null, null, null, null);
-            var result = crew.motion(new CrewService.Command(captain, v.shipId(), v.revision(), "bridge", motion, null, null));
-            var confirmed = result.ships().stream().filter(s -> s.id().equals(v.shipId())).findFirst().orElseThrow();
-            assertEquals(teleport ? target.x() : before.x(), confirmed.x(), 0.001);
-            assertEquals(confirmed.x(), ship(v.shipId()).x());
+        // An ordinary large jump, a player's forged debug teleport, then the administrator's teleport.
+        boolean[][] cases = {{false, false}, {true, false}, {true, true}};
+        {
+            for (boolean[] c : cases) {
+                boolean teleport = c[0], admin = c[1];
+                var motion = new PlayerStateUpdate(captain, "light", target.x(), target.z(), before.heading(), 0,
+                        0, 2, 0, 1, teleport, "torpedo-boat", 0, 0, null, null, null, null);
+                var result = crew.motion(new CrewService.Command(captain, v.shipId(), v.revision(), "bridge", motion, null, null), admin);
+                var confirmed = result.ships().stream().filter(s -> s.id().equals(v.shipId())).findFirst().orElseThrow();
+                assertEquals(teleport && admin ? target.x() : before.x(), confirmed.x(), 0.001,
+                        "teleport=" + teleport + " admin=" + admin);
+                assertEquals(confirmed.x(), ship(v.shipId()).x());
+            }
         }
     }
     private CrewService.AlignCommand alignment(String player, String mode) {

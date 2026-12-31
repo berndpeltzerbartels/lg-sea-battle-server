@@ -19,7 +19,9 @@ public class CrewController {
     @Post("/game/crew/station") @Produces(ContentType.JSON_UTF8)
     public ResponseEntity<?> station(@RequestBody CrewService.Command command) { return execute(() -> crew.switchStation(command)); }
     @Post("/game/crew/motion") @Produces(ContentType.JSON_UTF8)
-    public ResponseEntity<?> motion(@RequestBody CrewService.Command command) { return execute(() -> crew.motion(command)); }
+    public ResponseEntity<?> motion(@RequestBody CrewService.Command command, dev.meak.UserContext user) {
+        return execute(() -> crew.motion(command, DebugAccess.isAdmin(user)));
+    }
     @Post("/game/crew/aim") @Produces(ContentType.JSON_UTF8)
     public ResponseEntity<?> aim(@RequestBody CrewService.Command command) { return execute(() -> crew.aim(command)); }
     @Post("/game/crew/lookout-aim") @Produces(ContentType.JSON_UTF8)
