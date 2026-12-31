@@ -28,6 +28,7 @@ public final class GameSession {
     private WaterPointGrid waterPointGrid;
     final Vector2 patrolCenter;
     private final Map<String, Integer> destroyedShipsByTeam = new LinkedHashMap<>();
+    private final Map<String, Integer> lossPointsByTeam = new LinkedHashMap<>();
     private final Map<String, Integer> killsByPlayer = new LinkedHashMap<>();
     private final Map<String, Double> nextFlakFireTimeByShipId = new LinkedHashMap<>();
     private final Map<String, Double> nextCannonFireTimeByShipId = new LinkedHashMap<>();
@@ -226,7 +227,7 @@ public final class GameSession {
         // Static landscape work happens before the game loop, never on an increase tick.
         if (adjustableFleet) this.waterPointGrid = WaterPointGrid.cached(worldMap, respawnCandidates);
         this.patrolCenter = mapCenter(worldMap, respawnCandidates);
-        this.fleets.keySet().forEach(teamId -> destroyedShipsByTeam.put(teamId, 0));
+        this.fleets.keySet().forEach(teamId -> { destroyedShipsByTeam.put(teamId, 0); lossPointsByTeam.put(teamId, 0); });
     }
 
     GameRuntimeConfig runtimeConfig() {
@@ -356,6 +357,7 @@ public final class GameSession {
                         .filter(hit -> nowSeconds - hit.t() <= TORPEDO_IMPACT_VISIBILITY_SECONDS)
                         .toList(),
                 Map.copyOf(destroyedShipsByTeam),
+                Map.copyOf(lossPointsByTeam),
                 Map.copyOf(killsByPlayer),
                 instanceId,
                 List.copyOf(depthCharges),
@@ -526,6 +528,7 @@ public final class GameSession {
         for (FleetSetup fleet : setup.fleets()) {
             fleets.computeIfAbsent(fleet.teamId(), id -> new Fleet(id, createShips(fleet.ships())));
             destroyedShipsByTeam.putIfAbsent(fleet.teamId(), 0);
+            lossPointsByTeam.putIfAbsent(fleet.teamId(), 0);
         }
         designateBotDestroyers();
     }
@@ -2595,10 +2598,12 @@ public final class GameSession {
     private boolean sinkShip(Vehicle ship, String creditedPlayerId) {
         String sunkController = ship.controlledBy();
         Vehicle wreckShip = ship.copyForWreck();
-        // A freighter counts double, sunk by friend or foe.
+        // Worth by ship, sunk by friend or foe: torpedo boat 1, freighter 2, destroyer and submarine 3.
+        int value = shipValue(ship);
         Integer scoreDelta = isHumanController(creditedPlayerId)
-                ? scoreDeltaFor(creditedPlayerId, ship.teamId()) * (ship instanceof Freighter ? 2 : 1)
+                ? scoreDeltaFor(creditedPlayerId, ship.teamId()) * value
                 : null;
+        Set<String> crew = ship instanceof Destroyer ? botCrewPlayersByShipId.getOrDefault(ship.id(), Set.of()) : Set.of();
         if (!ship.sink(nowSeconds + (ship.isBotControlled() ? 0 : RESPAWN_DELAY_SECONDS))) {
             return false;
         }
@@ -2610,6 +2615,7 @@ public final class GameSession {
         }
         // The fleet bar counts warships; a lost freighter shows in the kill feed and the score.
         if (!(ship instanceof Freighter)) destroyedShipsByTeam.merge(ship.teamId(), 1, Integer::sum);
+        lossPointsByTeam.merge(ship.teamId(), value, Integer::sum);
         if (scoreDelta != null) {
             killsByPlayer.merge(creditedPlayerId, scoreDelta, Integer::sum);
         }
@@ -2617,6 +2623,9 @@ public final class GameSession {
             killsByPlayer.merge(sunkController, SCORE_PLAYER_SUNK, Integer::sum);
             playersAwaitingRespawn.add(sunkController);
         }
+        // Everyone else aboard a lost destroyer shares the blame with one point.
+        for (String member : crew)
+            if (!member.equals(sunkController) && isHumanController(member)) killsByPlayer.merge(member, SCORE_CREW_SUNK, Integer::sum);
         Optional.ofNullable(fleets.get(ship.teamId())).ifPresent(fleet -> fleet.releaseShip(ship.id()));
         return true;
     }
@@ -2705,10 +2714,23 @@ public final class GameSession {
         );
     }
 
+    static int shipValue(Vehicle ship) {
+        if (ship instanceof Freighter) return SCORE_VALUE_FREIGHTER;
+        if (ship instanceof Destroyer || ship instanceof Submarine) return SCORE_VALUE_WARSHIP;
+        return 1;
+    }
+
     private int scoreDeltaFor(String creditedPlayerId, String sunkTeamId) {
         return teamIdForController(creditedPlayerId)
+                .or(() -> teamIdForCrewMember(creditedPlayerId))
                 .map(teamId -> teamId.equals(sunkTeamId) ? SCORE_FRIENDLY_SUNK : SCORE_ENEMY_SUNK)
                 .orElse(SCORE_ENEMY_SUNK);
+    }
+
+    /** A gunner aboard a destroyer controls no ship; his colour is the destroyer's. */
+    private Optional<String> teamIdForCrewMember(String player) {
+        return botCrewPlayersByShipId.entrySet().stream().filter(e -> e.getValue().contains(player)).map(Map.Entry::getKey)
+                .flatMap(id -> allShips().stream().filter(s -> s.id().equals(id))).map(Vehicle::teamId).findFirst();
     }
 
     private Optional<String> teamIdForController(String controller) {
@@ -2719,13 +2741,12 @@ public final class GameSession {
     }
 
     /**
-     * On a bot destroyer the gunner who fired earns the hit, not the bot at the helm. A bot gunner's hit
+     * Only the person who fired earns the hit: a gunner, or the captain at his own gun. A bot gunner's hit
      * counts for the ship and its colour, never personally for the player on the bridge.
      */
     private String creditFor(String shipId, String shooterPlayerId) {
         if ("bot".equals(shooterPlayerId)) return "bot";
-        String controller = shooterController(shipId);
-        return "bot".equals(controller) && isHumanController(shooterPlayerId) ? shooterPlayerId : controller;
+        return isHumanController(shooterPlayerId) ? shooterPlayerId : shooterController(shipId);
     }
 
     private String shooterController(String shipId) {

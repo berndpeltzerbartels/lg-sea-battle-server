@@ -174,4 +174,8 @@ final class GameRules {
   static final int SCORE_ENEMY_SUNK = 1;
   static final int SCORE_FRIENDLY_SUNK = -2;
   static final int SCORE_PLAYER_SUNK = -3;
+  /** Each other person aboard a sunk destroyer. */
+  static final int SCORE_CREW_SUNK = -1;
+  static final int SCORE_VALUE_FREIGHTER = 2;
+  static final int SCORE_VALUE_WARSHIP = 3;
 }

@@ -67,7 +67,7 @@ class DepthChargeTest {
         assertTrue(hit.targetShipIds().containsAll(List.of("deep", "edge")));
         assertFalse(hit.targetShipIds().contains("outside"));
         assertFalse(hit.targetShipIds().contains("surface"));
-        assertEquals(2, s.snapshot().killsByPlayer().get("player-boat"));
+        assertEquals(2 * GameRules.SCORE_VALUE_WARSHIP, s.snapshot().killsByPlayer().get("player-boat"), "two submarines");
         tick(s, .5);
         assertEquals(3, s.snapshot().depthCharges().size());
         var port = s.snapshot().depthCharges().get(1);
@@ -196,7 +196,7 @@ class DepthChargeTest {
             assertEquals(List.of("port"), port.targetShipIds());
             var starboard = s.snapshot().depthCharges().stream().filter(c -> c.lane() == 3).findFirst().orElseThrow();
             assertEquals(List.of("starboard"), starboard.targetShipIds());
-            assertEquals(2, s.snapshot().killsByPlayer().get("player-boat"));
+            assertEquals(2 * GameRules.SCORE_VALUE_WARSHIP, s.snapshot().killsByPlayer().get("player-boat"), "two submarines");
         }
     }
 }
