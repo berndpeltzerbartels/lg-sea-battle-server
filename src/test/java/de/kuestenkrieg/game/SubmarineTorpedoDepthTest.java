@@ -79,8 +79,8 @@ class SubmarineTorpedoDepthTest {
                 @SuppressWarnings("unchecked") List<Torpedo> torpedoes = (List<Torpedo>) field.get(session);
                 torpedoes.add(crossing(aimedAtMast ? MAST_Z : 3));
                 session.update(.2, new RadarService(), navigation, water);
-                // At periscope depth (-5.58) the magnetic pistol fires over the hull too; deeper only the mast counts.
-                boolean expected = aimedAtMast && y >= -6.8 || y >= -1.87 * 3;
+                // Off the tower (3 units toward the bow) a flat torpedo runs on; only the mast counts, down to -6.8.
+                boolean expected = aimedAtMast && y >= -6.8;
                 assertEquals(expected, !"active".equals(sub.state()), "y=" + y + " state=" + state + " mast=" + aimedAtMast);
                 assertEquals(expected, session.snapshot().torpedoImpacts().stream()
                         .anyMatch(impact -> "ship-hit".equals(impact.reason()) && "sub".equals(impact.targetShipId())));
