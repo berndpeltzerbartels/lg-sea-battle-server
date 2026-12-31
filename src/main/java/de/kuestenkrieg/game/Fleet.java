@@ -114,7 +114,9 @@ final class Fleet {
                 .filter(ship -> vehicleType.equals(ship.vehicleType())).toList();
         Optional<Vehicle> availableShip = randomShip(matchingShips.isEmpty() ? availableShips : matchingShips);
         if (availableShip.isEmpty() && ships.size() == 1) {
-            availableShip = activeShips().stream().filter(ship -> ship.isServerSimulated() || playerId.equals(ship.controlledBy())).findFirst();
+            // A freighter is never handed to a player.
+            availableShip = activeShips().stream().filter(ship -> !(ship instanceof Freighter))
+                    .filter(ship -> ship.isServerSimulated() || playerId.equals(ship.controlledBy())).findFirst();
         }
         return availableShip.map(available -> {
             Vehicle ship = changeVehicleType(available, vehicleType);

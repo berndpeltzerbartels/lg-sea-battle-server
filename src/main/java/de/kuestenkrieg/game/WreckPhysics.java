@@ -13,9 +13,12 @@ final class WreckPhysics {
         double t = MathSupport.clamp(age / wreck.sinkSeconds(), 0, 1);
         double ease = t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
         boolean submerged = "submarine".equals(s.vehicleType()) && s.y() < -.88;
+        // A shot-up freighter starts from its list and trim instead of upright; it ends on its side like any hull.
+        double startRoll = s instanceof Freighter f ? Math.toRadians(Math.abs(f.heelDegrees())) : .12;
+        double startPitch = s instanceof Freighter f ? Math.toRadians(f.trimDegrees()) : 0;
         return new Pose(s.position().x(), (s instanceof TorpedoBoat ? -.2*SCALE : s.y())-ease*wreck.sinkDepth(),
-                s.position().z(), submerged ? 0 : -.28*ease, s.heading(),
-                submerged ? 0 : wreck.sinkSide()*(.12+1.45*ease));
+                s.position().z(), submerged ? 0 : startPitch-.28*ease, s.heading(),
+                submerged ? 0 : wreck.sinkSide()*(startRoll+(1.57-startRoll)*ease));
     }
 
     static boolean hits(Wreck wreck, double age, Vehicle target) {

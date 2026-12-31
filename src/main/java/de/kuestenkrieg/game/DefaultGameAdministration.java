@@ -16,7 +16,8 @@ class DefaultGameAdministration implements GameAdministration {
             new SetupOption("scout-plane", "Inselgruppe · Flugzeugaufstellung"),
             new SetupOption("side-view-sandbox", "Seitenansicht-Sandbox"),
             new SetupOption("two-ship-duel", "Zwei Schiffe"),
-            new SetupOption("two-ship-duel-air", "Zwei Schiffe und Flugzeuge")
+            new SetupOption("two-ship-duel-air", "Zwei Schiffe und Flugzeuge"),
+            new SetupOption("two-ship-duel-freighter", "Zwei Schiffe mit Frachter")
     );
     private final GameStateService game;
 

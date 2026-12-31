@@ -106,7 +106,12 @@ public final class GameSession {
     }
 
     /** The open-sea maps give the light and the dark fleet their freighters, on lanes computed once per map. */
+    private record HullStart(Vector2 position, double heading, int engineOrder) {}
+    private final Map<String, HullStart> freighterHomes = new HashMap<>();
+
     private void launchFreighters() {
+        // A freighter from the setup itself (duel) keeps its start as its home and returns there after sinking.
+        for (Vehicle v : allShips()) if (v instanceof Freighter f) freighterHomes.put(f.id(), new HullStart(f.position(), f.heading(), f.engineOrder()));
         if (!adjustableFleet || !fleets.containsKey("light") || !fleets.containsKey("dark")) return;
         freighterTraffic = new FreighterTraffic(worldMap, id.hashCode());
         if (!freighterTraffic.isUsable()) return;
@@ -503,7 +508,7 @@ public final class GameSession {
     }
 
     private boolean isTwoShipDuel() {
-        return "two-ship-duel".equals(id);
+        return "two-ship-duel".equals(id) || "two-ship-duel-freighter".equals(id);
     }
 
     private DuelSlotUnavailableException duelSlotUnavailable() {
@@ -2739,11 +2744,24 @@ public final class GameSession {
         if (!mode.replacesLosses()) return;
         Set<Vector2> reservedRespawnPositions = new HashSet<>();
         allShips().stream()
-                .filter(ship -> !(ship instanceof Freighter))
+                // Freighters on sea lanes come back on a lane; elsewhere (duel) they respawn like any ship.
+                .filter(ship -> !(ship instanceof Freighter && freighterTraffic != null))
                 .filter(ship -> ship.isReadyToRespawn(nowSeconds))
                 .forEach(ship -> {
                     Fleet fleet = fleets.get(ship.teamId());
                     if (!fleetPopulation.mayReplace(ship, fleet)) return;
+                    HullStart home = freighterHomes.get(ship.id());
+                    if (home != null) {
+                        // Wait until its own wreck has gone under, so the new hull never hides the sinking.
+                        boolean wreckAtHome = wrecks.stream().anyMatch(w -> nowSeconds - w.sunkAt() < w.sinkSeconds() + 1
+                                && w.ship().position().distanceTo(home.position()) < 150);
+                        if (!wreckAtHome && !activeShipsTooClose(home.position(), reservedRespawnPositions)) {
+                            reservedRespawnPositions.add(home.position());
+                            ship.respawn(home.position(), home.heading(), nowSeconds);
+                            ship.applyCommand(home.engineOrder(), 0);
+                        }
+                        return;
+                    }
                     Vector2 position = findRespawnPosition(ship, navigationService, worldMap, radarService, reservedRespawnPositions);
                     if (navigationService.isShipBlocked(ship, position, ship.heading(), worldMap)
                             || activeShipsTooClose(position, reservedRespawnPositions)
@@ -2808,7 +2826,7 @@ public final class GameSession {
     }
 
     private boolean allowsDynamicScoutPlanes() {
-        return !"side-view-sandbox".equals(id) && !"two-ship-duel".equals(id);
+        return !"side-view-sandbox".equals(id) && !isTwoShipDuel();
     }
 
     private int desiredBotScoutPlaneCount(String teamId) {

@@ -59,6 +59,7 @@ final class DefaultGameSetupFactory {
             case "side-view-sandbox" -> sideViewSandboxSetup();
             case "two-ship-duel" -> twoShipDuelSetup();
             case "two-ship-duel-air" -> twoShipDuelAirSetup();
+            case "two-ship-duel-freighter" -> twoShipDuelFreighterSetup();
             case "explosion-demo" -> explosionDemoSetup();
             case "escort-debug" -> escortDebugSetup();
             case "landmark-tour" -> landmarkTourSetup();
@@ -167,6 +168,25 @@ final class DefaultGameSetupFactory {
                         ))
                 ),
                 List.of(new Vector2(-40, -480), new Vector2(195, -505))
+        );
+    }
+
+    /** The duel's own boat beside an unmanned enemy freighter sailing slowly broadside on: for hit and sinking tests. */
+    private GameSetup twoShipDuelFreighterSetup() {
+        return new GameSetup(
+                "two-ship-duel-freighter",
+                worldMapService.denseWorld(),
+                List.of(
+                        new FleetSetup(TEAM_LIGHT, List.of(
+                                ship("light-S1", TEAM_LIGHT, -40, -480, Math.PI / 2, "scenario", ENGINE_STOP, 0, 99)
+                        )),
+                        new FleetSetup(TEAM_DARK, List.of(
+                                // Northeast from here there are 600 m of open water.
+                                new VehicleSetup("dark-H1", TEAM_DARK, new Vector2(195, -560), Math.PI / 4, "scenario",
+                                        GameRules.ENGINE_ONE_THIRD, 0, 99, Freighter.TYPE, 0)
+                        ))
+                ),
+                List.of(new Vector2(-40, -480), new Vector2(195, -560))
         );
     }
 

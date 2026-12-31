@@ -10,7 +10,13 @@ record Wreck(
         ship,
         WreckPhysics.SINK_DEPTH,
         WreckPhysics.DURATION,
-        ship.id().hashCode() % 2 == 0 ? 1 : -1);
+        sinkSide(ship));
+  }
+
+  /** A listing freighter goes down over its low side (positive heel = starboard down = negative roll). */
+  private static int sinkSide(Vehicle ship) {
+    if (ship instanceof Freighter f && f.heelDegrees() != 0) return f.heelDegrees() > 0 ? -1 : 1;
+    return ship.id().hashCode() % 2 == 0 ? 1 : -1;
   }
 
   ShipWreckSnapshot snapshot() {
