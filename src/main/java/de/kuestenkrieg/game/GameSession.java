@@ -19,6 +19,9 @@ public final class GameSession {
     final AircraftAttackWarnings aircraftWarnings = new AircraftAttackWarnings();
     final WorldMap scoutPlaneObstacleMap;
     private final Map<String, Fleet> fleets;
+    /** Supply freighters on fixed sea lanes; outside the fleets, so fleet sizes and players never touch them. */
+    private final List<Freighter> freighters = new ArrayList<>();
+    private FreighterTraffic freighterTraffic;
     private final List<Vector2> respawnCandidates;
     private final FleetPopulation fleetPopulation = new FleetPopulation();
     private final boolean adjustableFleet;
@@ -91,6 +94,23 @@ public final class GameSession {
                 configureInitialFleet(fleet, size);
             }
         }
+    }
+
+    /** This fleet's freighters afloat; empty on maps without them. */
+    List<Freighter> activeFreighters(String teamId) {
+        if (freighters.isEmpty()) return List.of();
+        List<Freighter> active = new ArrayList<>(2);
+        for (Freighter freighter : freighters)
+            if (freighter.teamId().equals(teamId) && "active".equals(freighter.state())) active.add(freighter);
+        return active;
+    }
+
+    /** The open-sea maps give the light and the dark fleet their freighters, on lanes computed once per map. */
+    private void launchFreighters() {
+        if (!adjustableFleet || !fleets.containsKey("light") || !fleets.containsKey("dark")) return;
+        freighterTraffic = new FreighterTraffic(worldMap, id.hashCode());
+        if (!freighterTraffic.isUsable()) return;
+        freighters.addAll(freighterTraffic.createFreighters(List.of("light", "dark"), FreighterTraffic.PER_FLEET));
     }
 
     /** The open-sea maps give each colour one bot destroyer that people can join as gunners. */
@@ -197,6 +217,7 @@ public final class GameSession {
         this.respawnCandidates = List.copyOf(setup.respawnCandidates());
         this.adjustableFleet = Set.of("default", "dense-land", "islands", "scout-plane").contains(id);
         designateBotDestroyers();
+        launchFreighters();
         // Static landscape work happens before the game loop, never on an increase tick.
         if (adjustableFleet) this.waterPointGrid = WaterPointGrid.cached(worldMap, respawnCandidates);
         this.patrolCenter = mapCenter(worldMap, respawnCandidates);
@@ -904,6 +925,7 @@ public final class GameSession {
         if (mode.replacesLosses()) fleetPopulation.increase(fleets, nowSeconds, this::placeReinforcement);
         wrecks.removeIf(wreck -> nowSeconds - wreck.sunkAt() >= WRECK_VISIBILITY_SECONDS);
         updateDepthCharges();
+        if (freighterTraffic != null) freighterTraffic.update(allShips(), nowSeconds, mode.replacesLosses(), navigationService, worldMap);
         if (!TEMPORARILY_DISABLE_BOTS) {
             long botTickId = (long) Math.floor(nowSeconds * 10 + 1e-6);
             BotRound round = prepareBotRound(radarService, navigationService, worldMap);
@@ -2184,13 +2206,22 @@ public final class GameSession {
                             return dx * dx + dy * dy + dz * dz;
                         }))
                         .ifPresent(hit -> {
-                            if (hit.sinks()) {
+                            if (hit.ship() instanceof Freighter freighter && FREIGHTER_HULL_HIT.equals(hit.reason())) {
+                                LocalHullPoint point = localHullPoint(new Vector2(hit.x(), hit.z()), freighter);
+                                freighter.underFireUntil = nowSeconds + FREIGHTER_UNDER_FIRE_SECONDS;
+                                if (freighter.takeHullHit(point.forward(), point.right())) {
+                                    sinkShip(freighter, creditFor(projectile.shipId(), projectile.shooterPlayerId()));
+                                    recordProjectileHit(projectile, hit);
+                                }
+                            } else if (hit.sinks()) {
                                 sinkShip(hit.ship(), creditFor(projectile.shipId(), projectile.shooterPlayerId()));
                                 recordProjectileHit(projectile, hit);
                             }
                             projectile.hit();
                             if (!hit.ship().isScoutPlane()) {
-                                recordFlakImpact(projectile, hit.reason(), hit.x(), hit.y(), hit.z());
+                                // The client shows a freighter's hull hit as any other ship hit.
+                                String reason = FREIGHTER_HULL_HIT.equals(hit.reason()) ? FlakShipHitArea.SURFACE.reason() : hit.reason();
+                                recordFlakImpact(projectile, reason, hit.x(), hit.y(), hit.z());
                             }
                         }));
     }
@@ -2200,7 +2231,9 @@ public final class GameSession {
     }
 
     private Optional<FlakTargetHit> flakProjectileHitsTarget(FlakProjectile projectile, Vehicle ship) {
-        if (distanceToFlakSegment2D(projectile, ship.position()) > (ship.isScoutPlane() ? 9.0 * SCOUT_PLANE_MODEL_SCALE : 7.2 * TORPEDO_BOAT_MODEL_SCALE)) {
+        double reach = ship.isScoutPlane() ? 9.0 * SCOUT_PLANE_MODEL_SCALE
+                : ship instanceof Freighter ? 9.6 * TORPEDO_BOAT_MODEL_SCALE : 7.2 * TORPEDO_BOAT_MODEL_SCALE;
+        if (distanceToFlakSegment2D(projectile, ship.position()) > reach) {
             return Optional.empty();
         }
         if (ship.isSubmarine()) {
@@ -2277,10 +2310,14 @@ public final class GameSession {
             double y = projectile.previousY() + dy * t;
             double z = projectile.previousZ() + dz * t;
             if (isCannonProjectile(projectile) && pointHitsShipHullAtCannonHeight(x, y, z, ship)) {
+                // A freighter's hull takes several shells: each one makes it list (see Freighter).
+                if (ship instanceof Freighter) return Optional.of(new FlakTargetHit(ship, FREIGHTER_HULL_HIT, false, x, y, z));
                 return Optional.of(new FlakTargetHit(ship, FlakShipHitArea.CRITICAL.reason(), true, x, y, z));
             }
             FlakShipHitArea area = shipFlakHitArea(x, y, z, ship);
             if (area != FlakShipHitArea.MISS) {
+                // Shells and flak in a freighter's superstructure have no effect for now.
+                if (ship instanceof Freighter) return Optional.of(new FlakTargetHit(ship, FlakShipHitArea.SURFACE.reason(), false, x, y, z));
                 if (isCannonProjectile(projectile)) {
                     return Optional.of(new FlakTargetHit(ship, FlakShipHitArea.CRITICAL.reason(), true, x, y, z));
                 }
@@ -2439,6 +2476,10 @@ public final class GameSession {
     private record FlakTargetHit(Vehicle ship, String reason, boolean sinks, double x, double y, double z) {
     }
 
+    private static final String FREIGHTER_HULL_HIT = "freighter-hull";
+    /** A freighter under fire runs at full speed for this long. */
+    static final double FREIGHTER_UNDER_FIRE_SECONDS = 30;
+
     private enum FlakShipHitArea {
         MISS("miss", false),
         SURFACE("ship-hit", false),
@@ -2510,8 +2551,11 @@ public final class GameSession {
     }
 
     private boolean torpedoHitsShip(Torpedo torpedo, Vehicle ship) {
-        if (ship.position().distanceTo(torpedo.position()) > TORPEDO_BROAD_PHASE_RADIUS * TORPEDO_BOAT_MODEL_SCALE
-                && ship.position().distanceTo(torpedo.previousPosition()) > TORPEDO_BROAD_PHASE_RADIUS * TORPEDO_BOAT_MODEL_SCALE) {
+        // The freighter is longer than the broad phase assumes for warships.
+        double reach = (ship instanceof Freighter ? Math.max(TORPEDO_BROAD_PHASE_RADIUS, HullProfile.FREIGHTER.bowZ() + 1)
+                : TORPEDO_BROAD_PHASE_RADIUS) * TORPEDO_BOAT_MODEL_SCALE;
+        if (ship.position().distanceTo(torpedo.position()) > reach
+                && ship.position().distanceTo(torpedo.previousPosition()) > reach) {
             return false;
         }
         if (ship.isSubmarine()) {
@@ -2546,8 +2590,9 @@ public final class GameSession {
     private boolean sinkShip(Vehicle ship, String creditedPlayerId) {
         String sunkController = ship.controlledBy();
         Vehicle wreckShip = ship.copyForWreck();
+        // A freighter counts double, sunk by friend or foe.
         Integer scoreDelta = isHumanController(creditedPlayerId)
-                ? scoreDeltaFor(creditedPlayerId, ship.teamId())
+                ? scoreDeltaFor(creditedPlayerId, ship.teamId()) * (ship instanceof Freighter ? 2 : 1)
                 : null;
         if (!ship.sink(nowSeconds + (ship.isBotControlled() ? 0 : RESPAWN_DELAY_SECONDS))) {
             return false;
@@ -2558,7 +2603,8 @@ public final class GameSession {
         if (ship.isScoutPlane()) {
             clearBotScoutPlaneAttackState(ship);
         }
-        destroyedShipsByTeam.merge(ship.teamId(), 1, Integer::sum);
+        // The fleet bar counts warships; a lost freighter shows in the kill feed and the score.
+        if (!(ship instanceof Freighter)) destroyedShipsByTeam.merge(ship.teamId(), 1, Integer::sum);
         if (scoreDelta != null) {
             killsByPlayer.merge(creditedPlayerId, scoreDelta, Integer::sum);
         }
@@ -2693,6 +2739,7 @@ public final class GameSession {
         if (!mode.replacesLosses()) return;
         Set<Vector2> reservedRespawnPositions = new HashSet<>();
         allShips().stream()
+                .filter(ship -> !(ship instanceof Freighter))
                 .filter(ship -> ship.isReadyToRespawn(nowSeconds))
                 .forEach(ship -> {
                     Fleet fleet = fleets.get(ship.teamId());
@@ -3193,9 +3240,11 @@ public final class GameSession {
     }
 
     private List<Vehicle> allShips() {
-        return fleets.values().stream()
-                .flatMap(fleet -> fleet.ships().stream())
-                .toList();
+        if (freighters.isEmpty()) return fleets.values().stream().flatMap(fleet -> fleet.ships().stream()).toList();
+        List<Vehicle> ships = new ArrayList<>();
+        for (Fleet fleet : fleets.values()) ships.addAll(fleet.ships());
+        ships.addAll(freighters);
+        return ships;
     }
 
     private Optional<Vehicle> findShipById(String shipId) {

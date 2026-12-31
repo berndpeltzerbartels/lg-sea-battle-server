@@ -137,10 +137,10 @@ class DestroyerGunfirePerformanceTest {
             double x = (index % 5 - 2) * spacing, z = (index / 5 - 1) * spacing;
             String darkType = index % 5 == 0 ? "submarine" : "torpedo-boat";
             // The four shooter slots lie apart from the bot fleet, so no collision sinks them; the
-            // other light bots are freighters, so the player assignment always takes these slots.
+            // other light bots are torpedo boats, so the player assignment always takes these slots.
             if (index < PLAYERS) light.add(ship("light-" + index, "light", -900 + index * 80, 600, 0, index, type));
             else light.add(ship("light-" + index, "light", x - spacing * .45, z, Math.PI / 2, index,
-                    index % 5 == 0 ? "submarine" : "freighter"));
+                    index % 5 == 0 ? "submarine" : "torpedo-boat"));
             dark.add(ship("dark-" + index, "dark", x + spacing * .45, z, -Math.PI / 2, index, darkType));
         }
         return new GameSetup("gunfire-" + type, new WorldMap(9801, List.of()),

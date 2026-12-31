@@ -1,7 +1,7 @@
 package de.kuestenkrieg.game;
 
 /** State shared by torpedo boats and submarines, never allocated for aircraft. */
-public abstract sealed class SurfaceVehicle extends Vehicle permits TorpedoBoat, Submarine {
+public abstract sealed class SurfaceVehicle extends Vehicle permits TorpedoBoat, Submarine, Freighter {
   private double flakYaw = Math.PI, flakPitch;
   private double backoffUntil = Double.NEGATIVE_INFINITY;
   private Vehicle backoffContact;

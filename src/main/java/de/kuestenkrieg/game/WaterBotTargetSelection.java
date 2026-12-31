@@ -57,7 +57,8 @@ final class WaterBotTargetSelection {
         && !situation.isStrategicContact(situation.currentTarget()))
       return situation.currentTarget();
     BotCombatConfig config = situation.session().botCombatConfig(vehicle);
-    Vehicle preferred = chooseBotTarget(vehicle, situation.candidates(), config).orElse(null);
+    Vehicle preferred = chooseBotTarget(vehicle, situation.candidates(), config,
+        situation.session().activeFreighters(vehicle.teamId())).orElse(null);
     // Hunt/search and remembered approaches retain their existing priorities and group size.
     if (preferred == null
         || situation.submarineSearch() != null
@@ -93,7 +94,8 @@ final class WaterBotTargetSelection {
     return alternative == null ? preferred : alternative;
   }
 
-  private Optional<Vehicle> chooseBotTarget(SurfaceVehicle vehicle, List<Vehicle> targets, BotCombatConfig config) {
+  private Optional<Vehicle> chooseBotTarget(
+      SurfaceVehicle vehicle, List<Vehicle> targets, BotCombatConfig config, List<Freighter> ownFreighters) {
     if (targets.isEmpty()) {
       return Optional.empty();
     }
@@ -105,12 +107,13 @@ final class WaterBotTargetSelection {
     for (Vehicle target : targets) {
       VehicleDistance candidate =
           new VehicleDistance(target, vehicle.position().distanceTo(target.position()));
-      double targetScore = botTargetScore(vehicle, target);
+      double targetScore = botTargetScore(vehicle, target, ownFreighters);
       if (bestTarget == null || targetScore < bestTargetScore) {
         bestTarget = target;
         bestTargetScore = targetScore;
       }
-      if ("bot".equals(target.controlledBy())) {
+      // Freighters are no players: they compete with the bot targets, weighted by distance.
+      if ("bot".equals(target.controlledBy()) || target instanceof Freighter) {
         if (nearestBotTarget == null || candidate.distance() < nearestBotTarget.distance()) {
           nearestBotTarget = candidate;
         }
@@ -129,8 +132,17 @@ final class WaterBotTargetSelection {
     return Optional.ofNullable(bestTarget);
   }
 
-  private double botTargetScore(SurfaceVehicle vehicle, Vehicle target) {
-    return vehicle.position().distanceTo(target.position());
+  /** An enemy freighter, and an enemy close to one of our own freighters, count as closer than they are. */
+  static final double FREIGHTER_TARGET_FACTOR = .7;
+  static final double FREIGHTER_GUARD_FACTOR = .7;
+  static final double FREIGHTER_GUARD_RADIUS = 600;
+
+  private double botTargetScore(SurfaceVehicle vehicle, Vehicle target, List<Freighter> ownFreighters) {
+    double score = vehicle.position().distanceTo(target.position());
+    if (target instanceof Freighter) return score * FREIGHTER_TARGET_FACTOR;
+    for (Freighter freighter : ownFreighters)
+      if (freighter.position().distanceTo(target.position()) < FREIGHTER_GUARD_RADIUS) return score * FREIGHTER_GUARD_FACTOR;
+    return score;
   }
 
   BotGoal fallbackGoal(SurfaceVehicle vehicle, BotTargetSituation situation) {

@@ -74,7 +74,7 @@ class GameAdministrationTest {
         };
         var game=new GameStateService(new DefaultGameSetupFactory(new WorldMapService()),new RadarService(),new NavigationService(),configuration);
         game.startRound("islands",GameMode.BURN_DOWN);
-        assertEquals(3,game.snapshot().ships().size());assertEquals(1,reads.get());
+        assertEquals(3,game.snapshot().ships().stream().filter(ship->!Freighter.TYPE.equals(ship.vehicleType())).count());assertEquals(1,reads.get());
         for(int i=0;i<100;i++)game.tick(.1);
         assertEquals(1,reads.get(),"Regular ticks must use memory only");
     }
