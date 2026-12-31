@@ -19,6 +19,8 @@ public record GameSnapshot(
         List<FlakImpactSnapshot> flakImpacts,
         List<RamHitSnapshot> ramHits,
         Map<String, Integer> destroyedShipsByTeam,
+        /** The colour's losses weighted by ship value (torpedo boat 1, freighter 2, destroyer and submarine 3). */
+        Map<String, Integer> lossPointsByTeam,
         Map<String, Integer> killsByPlayer,
         String instanceId,
         List<DepthChargeSnapshot> depthCharges,
@@ -38,7 +40,7 @@ public record GameSnapshot(
      */
     public GameSnapshot withoutFlightTracks() {
         return new GameSnapshot(type, sessionId, state, t, ships, torpedoes, torpedoImpacts, bombs, bombImpacts,
-                List.of(), weaponShots, flakHits, flakImpacts, ramHits, destroyedShipsByTeam, killsByPlayer,
+                List.of(), weaponShots, flakHits, flakImpacts, ramHits, destroyedShipsByTeam, lossPointsByTeam, killsByPlayer,
                 instanceId, depthCharges, depthChargeControls, periscopeWarnings, aircraftWarnings,
                 submarineDetections, wrecks, mode, winningTeam);
     }
