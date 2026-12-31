@@ -23,7 +23,9 @@ public record VehicleSnapshot(
         String depthState,
         long lifeId,
         /** Destroyer only: yaw and pitch of each of Destroyer.EXTRA_GUNS; null for other ships. */
-        java.util.List<Double> extraGunAims
+        java.util.List<Double> extraGunAims,
+        /** Freighter only: list to starboard and trim by the bow, degrees; null for other ships. */
+        java.util.List<Double> hullTilt
 ) {
     public VehicleSnapshot(String id, String teamId, double x, double z, double heading, double speed,
                            double turnVelocity, int rudderDegrees, int engineOrder, String state,
@@ -31,6 +33,6 @@ public record VehicleSnapshot(
                            double flakYaw, double flakPitch, double cannonYaw, double cannonPitch,
                            String depthState, long lifeId) {
         this(id, teamId, x, z, heading, speed, turnVelocity, rudderDegrees, engineOrder, state, controlledBy,
-                torpedoesRemaining, vehicleType, y, flakYaw, flakPitch, cannonYaw, cannonPitch, depthState, lifeId, null);
+                torpedoesRemaining, vehicleType, y, flakYaw, flakPitch, cannonYaw, cannonPitch, depthState, lifeId, null, null);
     }
 }

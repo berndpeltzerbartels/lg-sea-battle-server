@@ -46,9 +46,9 @@ final class BotTestAccess {
         call(
             new WaterBotTargetSelection(),
             "chooseBotTarget",
-            new Class[] {SurfaceVehicle.class, List.class, de.kuestenkrieg.webapp.gameconfig.BotCombatConfig.class},
+            new Class[] {SurfaceVehicle.class, List.class, de.kuestenkrieg.webapp.gameconfig.BotCombatConfig.class, List.class},
             (SurfaceVehicle) vehicle,
-            targets, session.botCombatConfig(vehicle));
+            targets, session.botCombatConfig(vehicle), session.activeFreighters(vehicle.teamId()));
   }
 
   private Optional<Vehicle> selectBotScoutPlaneTarget(

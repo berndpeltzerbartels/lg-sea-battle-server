@@ -70,8 +70,26 @@ record HullProfile(
             6.18 + (5.0 - 2.26),
             0.62);
 
+    /** Matches the client's freighterModel.js sections (topWidth / 2, top). No flak target areas. */
+    static final HullProfile FREIGHTER = new HullProfile(
+            -8.4,
+            8.9,
+            new double[][]{
+                    {-8.4, 0.75}, {-7.9, 1.075}, {-7.0, 1.31}, {-5.5, 1.4}, {-2.0, 1.425}, {2.0, 1.425},
+                    {5.0, 1.35}, {7.0, 1.05}, {8.2, 0.55}, {8.9, 0.005}},
+            new double[][]{
+                    {-8.4, 1.24}, {-7.9, 1.2}, {-7.0, 1.15}, {-5.5, 1.08}, {-2.0, 1.02}, {2.0, 1.02},
+                    {5.0, 1.08}, {7.0, 1.22}, {8.2, 1.38}, {8.9, 1.48}},
+            new double[]{-8.4 + 0.3, -6.3, -4.2, -2.1, 0, 2.1, 4.2, 6.3, 8.9 - 0.4},
+            -6.6,
+            7.2,
+            new CriticalBox[0],
+            5.1 + (8.9 - 4.2),
+            0,
+            0);
+
     static HullProfile of(Vehicle vehicle) {
-        return vehicle instanceof Destroyer ? DESTROYER : TORPEDO_BOAT;
+        return vehicle instanceof Destroyer ? DESTROYER : vehicle instanceof Freighter ? FREIGHTER : TORPEDO_BOAT;
     }
 
     boolean forwardInside(double forward, double margin) {

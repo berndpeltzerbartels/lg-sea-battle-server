@@ -12,6 +12,10 @@ final class NavigationService {
     private static final double[][] DESTROYER_POINTS = {
             {9.0, 0}, {6.0, -0.75}, {6.0, 0.75}, {3.0, -1.0}, {3.0, 1.0}, {0, -1.05}, {0, 1.05},
             {-3.5, -1.0}, {-3.5, 1.0}, {-6.2, -0.7}, {-6.2, 0.7}, {0, 0}};
+    /** The freighter (HullProfile.FREIGHTER, -8.4..8.9, beam 2.85): bow to stern along both sides. */
+    private static final double[][] FREIGHTER_POINTS = {
+            {9.6, 0}, {7.0, -1.05}, {7.0, 1.05}, {4.0, -1.4}, {4.0, 1.4}, {0, -1.45}, {0, 1.45},
+            {-4.0, -1.42}, {-4.0, 1.42}, {-7.6, -1.1}, {-7.6, 1.1}, {0, 0}};
 
     boolean isShipBlocked(Vector2 position, double heading, WorldMap worldMap) {
         return isShipBlocked(TORPEDO_BOAT_POINTS, position, heading, worldMap, ShipPointRange.ALL);
@@ -31,7 +35,7 @@ final class NavigationService {
     }
 
     private static double[][] points(Vehicle ship) {
-        return ship instanceof Destroyer ? DESTROYER_POINTS : TORPEDO_BOAT_POINTS;
+        return ship instanceof Destroyer ? DESTROYER_POINTS : ship instanceof Freighter ? FREIGHTER_POINTS : TORPEDO_BOAT_POINTS;
     }
 
     private static ShipPointRange range(double speed) {

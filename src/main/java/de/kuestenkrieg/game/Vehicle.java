@@ -30,6 +30,7 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
       case "submarine" -> new Submarine(id, team, position, heading, controller);
       case "scout-plane" -> new ScoutPlane(id, team, position, heading, controller);
       case Destroyer.TYPE -> new Destroyer(id, team, position, heading, controller);
+      case Freighter.TYPE -> new Freighter(id, team, position, heading, controller);
       default -> new TorpedoBoat(id, team, position, heading, controller);
     };
   }
@@ -74,6 +75,7 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
     copy.cannonAim(cannonYawValue(), cannonPitchValue());
     if (copy instanceof Destroyer destroyer && this instanceof Destroyer old) destroyer.copyExtraGunAims(old);
     if (copy instanceof Submarine sub) sub.copyRecordedDepth((Submarine) this);
+    if (copy instanceof Freighter freighter && this instanceof Freighter old) freighter.copyTilt(old);
     return copy;
   }
 
@@ -218,6 +220,11 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
     return null;
   }
 
+  /** Freighter only: list (heel) and trim in degrees; null for every other ship. */
+  protected java.util.List<Double> hullTiltValue() {
+    return null;
+  }
+
   final void nextFireTime(double time) {
     nextFireTime = time;
   }
@@ -338,7 +345,7 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
     turnVelocity = 0;
     rudderDegrees = 0;
     engineOrder = 2;
-    controlledBy = "bot";
+    controlledBy = defaultController();
     respawnAtSeconds = respawnAt;
     clearImpactState();
     return true;
@@ -354,6 +361,11 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
 
   protected void resetSubtypeForRespawn() {}
 
+  /** Who steers this ship when no player does: the bot logic, or for freighters their sea lane. */
+  private String defaultController() {
+    return this instanceof Freighter ? "scenario" : "bot";
+  }
+
   final void respawn(Vector2 position, double heading, double now) {
     lifeId++;
     this.position = position;
@@ -362,7 +374,7 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
     engineOrder = isScoutPlane() ? 7 : 2;
     turnVelocity = 0;
     rudderDegrees = 0;
-    controlledBy = "bot";
+    controlledBy = defaultController();
     y = isScoutPlane() ? ScoutPlane.CRUISE_Y : 0;
     state = "active";
     torpedoesRemaining = 12;
@@ -393,6 +405,7 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
         MathSupport.round(cannonPitchValue()),
         depthState(),
         lifeId,
-        extraGunAimsValue());
+        extraGunAimsValue(),
+        hullTiltValue());
   }
 }
