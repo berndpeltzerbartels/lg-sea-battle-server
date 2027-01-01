@@ -8,6 +8,8 @@ public abstract sealed class SurfaceVehicle extends Vehicle permits TorpedoBoat,
   private long backoffContactLife;
   private Vector2 backoffStart;
   double botEscapeHeading, botEscapeUntil, botReverseUntil, botForwardEscapeUntil;
+  /** Backing off a rock that stopped the bow: a fixed manoeuvre, not ended as soon as the bow is clear. */
+  boolean botStuckReverse;
 
   public record SubmarineAttackCourse(
       String targetId, Vector2 position, double heading, double until) {}
@@ -167,6 +169,7 @@ public abstract sealed class SurfaceVehicle extends Vehicle permits TorpedoBoat,
     botEscapeUntil = 0;
     botReverseUntil = 0;
     botForwardEscapeUntil = 0;
+    botStuckReverse = false;
     botSubmarineAttackCourse = null;
     botAimError.reset();
     botNavigation = new BotNavigation(id());

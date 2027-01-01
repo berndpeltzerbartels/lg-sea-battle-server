@@ -301,6 +301,27 @@ final class WaterBotNavigation {
             || navigationService.isShipBlocked(vehicle, vehicle.position().add(forward.scale(14)), vehicle.heading(), worldMap)
             || navigationService.isShipBlocked(vehicle, farLookAhead, vehicle.heading(), worldMap);
 
+    // A rock small enough to lie between the hull's probe points stops the bow in the very next metre
+    // while 4 m on looks clear: the ship is held where it is although the way ahead seems free. Only
+    // checked at a standstill under way ahead, so it costs nothing while the ship moves.
+    if (vehicle.botStuckReverse) {
+      if (session.nowSeconds < vehicle.botReverseUntil
+          && !navigationService.isShipMovementBlocked(vehicle, vehicle.position(), vehicle.heading(), -1, worldMap))
+        // Astern with the wheel over swings the bow toward the escape side.
+        return new BotCommand(ENGINE_ASTERN, -rudderTowardHeading(vehicle, vehicle.botEscapeHeading));
+      vehicle.botStuckReverse = false;
+      vehicle.botReverseUntil = 0;
+      vehicle.botEscapeUntil = session.nowSeconds + 12;
+      vehicle.botForwardEscapeUntil = session.nowSeconds + STUCK_FORWARD_SECONDS;
+    } else if (Math.abs(vehicle.speed()) < .5 && vehicle.engineOrder() > ENGINE_STOP && !blockedHere
+        && session.nowSeconds >= vehicle.botForwardEscapeUntil
+        && navigationService.isShipBlocked(vehicle, vehicle.position().add(forward), vehicle.heading(), worldMap)) {
+      vehicle.botEscapeHeading = stuckEscapeHeading(vehicle, navigationService, worldMap);
+      vehicle.botStuckReverse = true;
+      vehicle.botReverseUntil = session.nowSeconds + STUCK_REVERSE_SECONDS;
+      return new BotCommand(ENGINE_ASTERN, -rudderTowardHeading(vehicle, vehicle.botEscapeHeading));
+    }
+
     if (session.nowSeconds < vehicle.botReverseUntil && !blockedHere && !blockedNear) {
       vehicle.botReverseUntil = 0;
       vehicle.botEscapeUntil = session.nowSeconds + 4;
@@ -369,6 +390,23 @@ final class WaterBotNavigation {
     }
 
     return null;
+  }
+
+  static final double STUCK_REVERSE_SECONDS = 5, STUCK_FORWARD_SECONDS = 6, STUCK_TURN = Math.PI / 3, STUCK_SIDE_PROBE = 2;
+
+  /**
+   * Away from the side the land lies on: the hull moved a little to each side shows where it touches.
+   * If both or neither side touch, the planned escape decides.
+   */
+  private double stuckEscapeHeading(SurfaceVehicle vehicle, NavigationService navigationService, WorldMap worldMap) {
+    double port = MathSupport.normalizeAngle(vehicle.heading() - STUCK_TURN);
+    double starboard = MathSupport.normalizeAngle(vehicle.heading() + STUCK_TURN);
+    Vector2 side = Vector2.fromHeading(vehicle.heading() + Math.PI / 2).scale(STUCK_SIDE_PROBE);
+    boolean landToStarboard = navigationService.isShipBlocked(vehicle, vehicle.position().add(side), vehicle.heading(), worldMap);
+    boolean landToPort = navigationService.isShipBlocked(vehicle, vehicle.position().subtract(side), vehicle.heading(), worldMap);
+    if (landToStarboard != landToPort) return landToStarboard ? port : starboard;
+    double planned = chooseSafeEscapeHeading(vehicle, navigationService, worldMap, true);
+    return MathSupport.normalizeAngle(planned - vehicle.heading()) < 0 ? port : starboard;
   }
 
   private double retainedEscapeHeading(

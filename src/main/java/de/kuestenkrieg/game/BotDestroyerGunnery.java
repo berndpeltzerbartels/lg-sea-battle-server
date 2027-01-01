@@ -42,6 +42,7 @@ final class BotDestroyerGunnery {
       FLAK_AXIS = new Traverse(0.032, 0.82, 2.75);
   /** A gunner lets go this long before the gun would reach its aim, then follows up finely. */
   static final double RELEASE_LEAD = 0.25;
+  static final double FOLLOW_CATCH_UP = 1.25;
   /** A gun fires once it points this close to its solution; well inside the cannon's spread of two shells. */
   static final double AIM_TOLERANCE = 0.012;
   static final double SALVO_AIM_WINDOW = 3.0;
@@ -94,11 +95,22 @@ final class BotDestroyerGunnery {
 
   /** One axis of one gun for one tick, as a person holding a key: the angle actually turned. */
   static double turn(double error, double[] key, int axis, Traverse traverse, double factor, double dt) {
+    return turn(error, key, axis, traverse, factor, dt, 0);
+  }
+
+  /**
+   * {@code drift}: how fast the aim point wanders across the gun's arc (rad/s), mostly because the own
+   * ship turns. A gunner keeps the key down at that pace instead of falling back to the fine speed,
+   * which is slower than a turning destroyer swings its guns off the target.
+   */
+  static double turn(double error, double[] key, int axis, Traverse traverse, double factor, double dt, double drift) {
     double direction = Math.signum(error);
     if (direction == 0) { key[axis] = 0; key[axis + 1] = 0; return 0; }
     if (direction != key[axis + 1]) { key[axis] = 0; key[axis + 1] = direction; }
-    double speed = traverse.speed(key[axis]) * factor;
-    if (key[axis] > 0 && Math.abs(error) < speed * RELEASE_LEAD) { key[axis] = 0; speed = traverse.fine() * factor; }
+    // A little faster than the drift, so the gun also closes the gap it lags behind.
+    double follow = Math.min(drift * FOLLOW_CATCH_UP, traverse.top() * factor);
+    double speed = Math.max(traverse.speed(key[axis]) * factor, follow);
+    if (key[axis] > 0 && Math.abs(error) < speed * RELEASE_LEAD) { key[axis] = 0; speed = Math.max(traverse.fine() * factor, follow); }
     key[axis] += dt;
     return direction * Math.min(Math.abs(error), speed * dt);
   }
@@ -136,6 +148,9 @@ final class BotDestroyerGunnery {
           ? config.salvoInterval() + Math.abs(Math.sin(now * 7.1 + ship.id().hashCode())) * config.salvoJitter() : SALVO_RETRY));
     }
     if (queue != null && state.surface == null) { session.botSalvoQueue.remove(ship.id()); queue = null; }
+    // A torpedo carrier close by is no target for the salvo rhythm: every cannon that bears fires on its
+    // own as soon as it points there and is reloaded.
+    boolean threat = state.surface != null && closeThreat(ship, state.surface);
     double phase = Math.abs(Math.sin(ship.id().hashCode())) * FLAK_CYCLE;
     boolean burst = (now + phase) % FLAK_CYCLE < FLAK_BURST;
 
@@ -147,16 +162,21 @@ final class BotDestroyerGunnery {
       Optional<double[]> wanted = target == null ? Optional.empty() : solution(ship, mount, target, flak);
       double[] aim = ship.gunAim(mount);
       double[] goal = wanted.orElse(new double[] {Destroyer.restYaw(mount), Destroyer.restPitch(mount)});
-      double[] key = state.keys.computeIfAbsent(mount, m -> new double[4]);
+      double[] key = state.keys.computeIfAbsent(mount, m -> new double[] {0, 0, 0, 0, Double.NaN, Double.NaN});
+      // How far the aim point moved since the last tick: the pace the gunner has to follow.
+      double yawDrift = wanted.isEmpty() || Double.isNaN(key[4]) || dt <= 0 ? 0 : Math.abs(MathSupport.normalizeAngle(goal[0] - key[4])) / dt;
+      double pitchDrift = wanted.isEmpty() || Double.isNaN(key[5]) || dt <= 0 ? 0 : Math.abs(goal[1] - key[5]) / dt;
+      key[4] = wanted.isEmpty() ? Double.NaN : goal[0];
+      key[5] = wanted.isEmpty() ? Double.NaN : goal[1];
       double yaw = MathSupport.normalizeAngle(aim[0]
-          + turn(MathSupport.normalizeAngle(goal[0] - aim[0]), key, 0, flak ? FLAK_AXIS : CANNON_YAW, config.traverseFactor(), dt));
-      double pitch = aim[1] + turn(goal[1] - aim[1], key, 2, flak ? FLAK_AXIS : CANNON_PITCH, config.traverseFactor(), dt);
+          + turn(MathSupport.normalizeAngle(goal[0] - aim[0]), key, 0, flak ? FLAK_AXIS : CANNON_YAW, config.traverseFactor(), dt, yawDrift));
+      double pitch = aim[1] + turn(goal[1] - aim[1], key, 2, flak ? FLAK_AXIS : CANNON_PITCH, config.traverseFactor(), dt, pitchDrift);
       ship.aimGun(mount, yaw, pitch);
       if (wanted.isEmpty() || Math.abs(MathSupport.normalizeAngle(goal[0] - yaw)) > AIM_TOLERANCE
           || Math.abs(goal[1] - pitch) > AIM_TOLERANCE) continue;
-      Double due = flak ? null : queue == null ? null : queue.get(mount);
-      if (flak ? !burst : due == null || due > now) continue;
-      if (!flak) queue.remove(mount);
+      Double due = flak || threat ? null : queue == null ? null : queue.get(mount);
+      if (flak ? !burst : !threat && (due == null || due > now)) continue;
+      if (!flak && queue != null) queue.remove(mount);
       fireGun(session, ship, mount, yaw, pitch, flak, now, target);
     }
     if (queue != null) {
@@ -258,8 +278,27 @@ final class BotDestroyerGunnery {
     return target != null && ship.position().distanceTo(target.position()) <= range ? target : null;
   }
 
-  /** The bot's chosen enemy, else the nearest enemy ship on the surface in cannon range; both in clear sight. */
+  /** A torpedo boat or a sighted submarine within CLOSE_THREAT: it comes before anything else. */
+  static boolean closeThreat(Vehicle ship, Vehicle target) {
+    return DestroyerEscort.carriesTorpedoes(target) && ship.position().distanceTo(target.position()) <= DestroyerEscort.CLOSE_THREAT;
+  }
+
+  /**
+   * The nearest torpedo carrier close by, else the bot's chosen enemy, else the nearest enemy ship on the
+   * surface in cannon range; all in clear sight. A torpedo boat running in is never left for a ship further off.
+   */
   private static Vehicle surfaceTarget(Vehicle ship, Vehicle goalTarget, List<Vehicle> candidates, WorldMap world, DestroyerBotConfig config) {
+    boolean goalIsThreat = goalTarget != null && closeThreat(ship, goalTarget) && shootableShip(ship, goalTarget, config)
+        && clearSight(ship, goalTarget, world);
+    if (!goalIsThreat) {
+      Vehicle threat = candidates.stream()
+          .filter(v -> v != goalTarget && DestroyerEscort.carriesTorpedoes(v) && shootableShip(ship, v, config))
+          .filter(v -> ship.position().distanceTo(v.position()) <= DestroyerEscort.CLOSE_THREAT)
+          .sorted(Comparator.comparingDouble(v -> ship.position().distanceTo(v.position())))
+          .filter(v -> clearSight(ship, v, world))
+          .findFirst().orElse(null);
+      if (threat != null) return threat;
+    }
     if (goalTarget != null && shootableShip(ship, goalTarget, config) && within(ship, goalTarget, config.cannonRange()) != null
         && clearSight(ship, goalTarget, world)) return goalTarget;
     return visibleEnemy(ship, goalTarget, candidates, false, config.cannonRange(), world, config);

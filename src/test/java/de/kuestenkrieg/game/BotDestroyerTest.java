@@ -513,6 +513,73 @@ class BotDestroyerTest {
     assertTrue(gentle >= samples * .8, "Gentle lines: the wheel rarely beyond 15 degrees while screening: " + gentle + " of " + samples);
   }
 
+  @Test
+  void aBotDestroyerScrapingAlongAReefBacksOffAndSailsOn() {
+    // Seen in a game: along the reef at the Eastern Delta Coast, the reef's curve between two of the hull's
+    // probe points. Every step ahead was blocked, while the bot saw the way ahead clear and held full ahead.
+    var session = new GameSession(new DefaultGameSetupFactory(new WorldMapService()).setup("dense-land", List.of()));
+    var radar = new RadarService();
+    var navigation = new NavigationService();
+    session.update(.1, radar, navigation, session.worldMap());
+    var destroyer = (Destroyer) session.calculationShips().stream().filter(v -> v.id().equals("dark-S1")).findFirst().orElseThrow();
+    var start = new Vector2(1128.39, 258.05);
+    destroyer.respawn(start, 2.506, session.calculationTime());
+    assertTrue(navigation.isShipBlocked(destroyer, start.add(Vector2.fromHeading(2.506).scale(1)), 2.506, session.worldMap()),
+        "The situation: the next metre ahead is blocked");
+    double farthest = 0;
+    for (int tick = 0; tick < 600; tick++) {
+      session.update(.1, radar, navigation, session.worldMap());
+      farthest = Math.max(farthest, destroyer.position().distanceTo(start));
+      if (tick == 199) System.out.printf(java.util.Locale.ROOT, "Off the reef: %.0f m after 20 s%n", farthest);
+    }
+    System.out.printf(java.util.Locale.ROOT, "Off the reef: %.0f m after 60 s%n", farthest);
+    assertTrue(farthest > 100, "Off the reef within a minute and on its way: " + farthest);
+  }
+
+  @Test
+  void theGunsStayOnATargetWhileTheDestroyerTurns() {
+    for (int rudder : new int[] {0, 10, 20, 35}) {
+      var light = List.of(new VehicleSetup("light-1", "light", new Vector2(0, 0), 0, "scenario", 7, rudder, 1e6, "destroyer", 0));
+      var dark = List.of(new VehicleSetup("dark-1", "dark", new Vector2(0, 450), Math.PI, "player-TB-x", 2, 0, 1e6, "torpedo-boat", 0));
+      var session = new GameSession(new GameSetup("turn", new WorldMap(9801, List.of()),
+          List.of(new FleetSetup("light", light), new FleetSetup("dark", dark)), List.of(new Vector2(0, 0))));
+      var destroyer = (Destroyer) session.calculationShips().stream().filter(v -> v.id().equals("light-1")).findFirst().orElseThrow();
+      var boat = session.calculationShips().stream().filter(v -> v.id().equals("dark-1")).findFirst().orElseThrow();
+      double sunkAt = Double.POSITIVE_INFINITY;
+      for (int tick = 1; tick <= 150 && sunkAt == Double.POSITIVE_INFINITY; tick++) {
+        session.updateIdle(.1, new RadarService(), new NavigationService(), session.worldMap());
+        destroyer.update(.1, new NavigationService(), session.worldMap());
+        BotDestroyerGunnery.fire(session, destroyer, boat, Set.of(), List.of(destroyer, boat));
+        if (!"active".equals(boat.state())) sunkAt = tick / 10.0;
+      }
+      System.out.printf(java.util.Locale.ROOT, "Turning with rudder %d: torpedo boat sunk after %.1f s%n", rudder, sunkAt);
+      // The gunner follows the swing of the own ship instead of dropping to the fine speed beside the target.
+      assertTrue(sunkAt <= 15, "Rudder " + rudder + ": a torpedo boat lying ahead is sunk although the destroyer turns: " + sunkAt);
+    }
+  }
+
+  @Test
+  void aTorpedoBoatRunningInComesFirstAndDrawsSingleShots() {
+    // The bot's chosen enemy a freighter far off abeam; a torpedo boat lies 300 m dead ahead.
+    var light = List.of(new VehicleSetup("light-1", "light", new Vector2(0, 0), 0, "bot", 2, 0, 1e6, "destroyer", 0));
+    var dark = List.of(new VehicleSetup("dark-1", "dark", new Vector2(0, 300), Math.PI, "player-TB-x", 2, 0, 1e6, "torpedo-boat", 0),
+        new VehicleSetup("dark-2", "dark", new Vector2(600, 0), 0, "bot", 2, 0, 1e6, "freighter", 0));
+    var session = new GameSession(new GameSetup("threat", new WorldMap(9801, List.of()),
+        List.of(new FleetSetup("light", light), new FleetSetup("dark", dark)), List.of(new Vector2(0, 0))));
+    var destroyer = (Destroyer) session.calculationShips().stream().filter(v -> v.id().equals("light-1")).findFirst().orElseThrow();
+    var boat = session.calculationShips().stream().filter(v -> v.id().equals("dark-1")).findFirst().orElseThrow();
+    var freighter = session.calculationShips().stream().filter(v -> v.id().equals("dark-2")).findFirst().orElseThrow();
+    BotDestroyerGunnery.fire(session, destroyer, freighter, Set.of(), List.of(destroyer, boat, freighter));
+    assertSame(boat, session.botGunnery.get("light-1").surface, "The torpedo boat, not the freighter the bot steers for");
+    double sunkAt = Double.POSITIVE_INFINITY;
+    for (int tick = 1; tick <= 150 && sunkAt == Double.POSITIVE_INFINITY; tick++) {
+      session.updateIdle(.1, new RadarService(), new NavigationService(), session.worldMap());
+      BotDestroyerGunnery.fire(session, destroyer, freighter, Set.of(), List.of(destroyer, boat, freighter));
+      if (!"active".equals(boat.state())) sunkAt = tick / 10.0;
+    }
+    assertTrue(sunkAt <= 10, "Dead ahead only the forward cannon bears, and it is enough: " + sunkAt);
+  }
+
   private static GameSession combSession(de.kuestenkrieg.webapp.gameconfig.DestroyerBotConfig lookout,
                                          de.kuestenkrieg.webapp.gameconfig.GameRuntimeConfig base) {
     var light = List.of(new VehicleSetup("light-1", "light", new Vector2(0, 0), 0, "bot", 5, 0, 1e6, "destroyer", 0));
