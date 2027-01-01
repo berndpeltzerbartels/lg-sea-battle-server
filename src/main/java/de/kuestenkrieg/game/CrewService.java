@@ -127,6 +127,15 @@ public class CrewService {
         }
     }
     public record AimResult(boolean requested, GameSnapshot snapshot) {}
+
+    /**
+     * One person in the game, whatever happens to ships: being sunk changes only {@code state}. The ship
+     * is the one this person serves on (as captain on the bridge or at a post of the crew), named by its
+     * fixed designation. {@code state}: active (aboard a ship at sea), sunk (the ship went down, waiting
+     * to go on), waiting (registered, not yet aboard).
+     */
+    public record RosterEntry(String playerId, String name, String alias, String teamId, String shipId,
+                              String designation, String station, String state) {}
     public record AimDecision(String playerId, String shipId, long revision, String requestId, boolean accept) {}
     public record Command(String playerId, String shipId, long revision, String station,
                           PlayerStateUpdate motion, FlakFireRequest shot, Integer tubeSide) {}
@@ -437,6 +446,31 @@ public class CrewService {
                 c.vacantSince.put(station, Long.MAX_VALUE);
             }
         }
+    }
+
+    /** Everyone registered, read only: no respawn, no round change, no side effects. */
+    public synchronized List<RosterEntry> roster(GameSnapshot state) {
+        var shipsById = new HashMap<String, VehicleSnapshot>();
+        for (VehicleSnapshot ship : state.ships()) shipsById.putIfAbsent(ship.id(), ship);
+        var roster = new ArrayList<RosterEntry>();
+        for (var player : players.players()) {
+            String id = player.playerId();
+            if (id == null) continue;
+            Crew c = byPlayer.get(id);
+            Member member = c == null ? null : c.members.get(id);
+            if (c != null && member == null) c = null;
+            String shipId = c != null ? c.shipId : state.ships().stream().filter(s -> id.equals(s.controlledBy()))
+                    .map(VehicleSnapshot::id).findFirst().orElse(null);
+            VehicleSnapshot ship = shipId == null ? null : shipsById.get(shipId);
+            Crew crew = c;
+            boolean aboard = ship != null && "active".equals(ship.state()) && (crew == null
+                    || (crew.botShip ? "bot".equals(ship.controlledBy()) : crew.controller.equals(ship.controlledBy())));
+            String status = aboard ? "active" : shipId == null ? "waiting" : "sunk";
+            String station = member != null ? member.station() : aboard ? "bridge" : null;
+            roster.add(new RosterEntry(id, player.nickname(), player.initials(), c != null ? c.team : player.teamId(),
+                    shipId, ship == null ? null : ship.designation(), station, status));
+        }
+        return roster;
     }
 
     public synchronized View view(String player) {

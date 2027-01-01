@@ -30,7 +30,9 @@ public record GameSnapshot(
         Map<String, BotSubmarineHunt.Detection> submarineDetections,
         List<ShipWreckSnapshot> wrecks,
         GameMode mode,
-        String winningTeam
+        String winningTeam,
+        /** Ships that went down in the last seconds, with cause and people. */
+        List<ShipLossSnapshot> shipLosses
 ) {
     /**
      * The state as browsers receive it: without the positions of every projectile in flight.
@@ -42,6 +44,6 @@ public record GameSnapshot(
         return new GameSnapshot(type, sessionId, state, t, ships, torpedoes, torpedoImpacts, bombs, bombImpacts,
                 List.of(), weaponShots, flakHits, flakImpacts, ramHits, destroyedShipsByTeam, lossPointsByTeam, killsByPlayer,
                 instanceId, depthCharges, depthChargeControls, periscopeWarnings, aircraftWarnings,
-                submarineDetections, wrecks, mode, winningTeam);
+                submarineDetections, wrecks, mode, winningTeam, shipLosses);
     }
 }

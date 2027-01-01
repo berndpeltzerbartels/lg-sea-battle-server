@@ -71,7 +71,8 @@ public final class SeaBattleEventService {
         activity.connected(playerId, System.currentTimeMillis());
         gameStateService.connectPlayer(playerId);
         connections.register(PLAYER_SCOPE, playerId, emitter);
-        send(playerId, new GameStreamMessage("game-stream", gameStateService.snapshot(), crew.view(playerId)));
+        GameSnapshot current = gameStateService.snapshot();
+        send(playerId, new GameStreamMessage("game-stream", current, crew.view(playerId), crew.roster(current)));
     }
 
     public synchronized void unregister(String playerId, SseEmitter emitter) {
@@ -132,7 +133,8 @@ public final class SeaBattleEventService {
             }
         }
         GameSnapshot state = gameStateService.snapshot();
-        players.forEach(playerId -> send(playerId, new GameStreamMessage("game-stream", state, crew.view(playerId))));
+        var roster = crew.roster(state);
+        players.forEach(playerId -> send(playerId, new GameStreamMessage("game-stream", state, crew.view(playerId), roster)));
     }
 
     synchronized void expireInactivePlayers(long now) {
