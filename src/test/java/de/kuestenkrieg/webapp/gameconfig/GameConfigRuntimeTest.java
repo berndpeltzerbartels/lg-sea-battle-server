@@ -35,7 +35,8 @@ class GameConfigRuntimeTest {
         schema.seedDestroyerBotGunners(ddl);
         schema.seedPlayerDestroyerBotGunners(ddl);
         schema.tightenDestroyerBotCannon(ddl);
-        if (includeFleet) { schema.seedFleetSizes(ddl); schema.seedFleetVehicleTypes(ddl); }
+        schema.seedDestroyerTorpedoLookout(ddl);
+        if (includeFleet) { schema.seedFleetSizes(ddl); schema.seedFleetVehicleTypes(ddl); schema.seedDestroyerAndFreighterCounts(ddl); }
         ddl.execute();
         var rows = new ArrayList<GameConfigParameterEntity>();
         try (var connection = source.getConnection(); var statement = connection.createStatement();

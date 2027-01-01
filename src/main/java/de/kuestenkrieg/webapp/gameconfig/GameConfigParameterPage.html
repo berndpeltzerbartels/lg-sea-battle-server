@@ -145,6 +145,17 @@
                     </td>
                 </tr>
                 <tr>
+                    <th scope="row">davon Zerstörer</th>
+                    <td><input id="fleet-light-destroyers" aria-label="Zerstörer · Hell" type="number" step="1" min="0"
+                               max="10" m:binding="lightDestroyers" m:error-class="error" required>
+                        <div class="error" m:message-for="lightDestroyers"></div>
+                    </td>
+                    <td><input id="fleet-dark-destroyers" aria-label="Zerstörer · Dunkel" type="number" step="1" min="0"
+                               max="10" m:binding="darkDestroyers" m:error-class="error" required>
+                        <div class="error" m:message-for="darkDestroyers"></div>
+                    </td>
+                </tr>
+                <tr>
                     <th scope="row">U-Boote</th>
                     <td><input id="fleet-light-submarines" aria-label="U-Boote · Hell" type="number" step="1" min="0"
                                max="200" m:binding="lightSubmarines" m:error-class="error" required>
@@ -166,8 +177,22 @@
                         <div class="error" m:message-for="darkPlanes"></div>
                     </td>
                 </tr>
+                <tr>
+                    <th scope="row">Frachter</th>
+                    <td><input id="fleet-light-freighters" aria-label="Frachter · Hell" type="number" step="1" min="0"
+                               max="20" m:binding="lightFreighters" m:error-class="error" required>
+                        <div class="error" m:message-for="lightFreighters"></div>
+                    </td>
+                    <td><input id="fleet-dark-freighters" aria-label="Frachter · Dunkel" type="number" step="1" min="0"
+                               max="20" m:binding="darkFreighters" m:error-class="error" required>
+                        <div class="error" m:message-for="darkFreighters"></div>
+                    </td>
+                </tr>
                 </tbody>
             </table>
+            <p class="hint">Die Bot-Zerstörer gehören zu den Torpedobooten; ein gewöhnliches Torpedoboot bleibt immer
+                frei für einen Menschen. Die Frachter fahren zusätzlich auf den Schifffahrtswegen; ihre Zahl gilt ab
+                der nächsten Runde.</p>
             <p class="hint">Die Gesamtzahl ergibt sich aus den drei Fahrzeugzahlen je Partei. Von Menschen gesteuerte
                 Fahrzeuge zählen mit. Bei einer Verringerung bleiben vorhandene Fahrzeuge erhalten; Verluste werden bis
                 zur Sollgröße nicht ersetzt. Bei einer Erhöhung kommt insgesamt alle drei Sekunden ein Fahrzeug auf
@@ -557,7 +582,7 @@
             </div></fieldset>
 </details>
 <details class="vehicle-settings">
-            <summary>Zerstörer-Bot-Schützen · 9 Parameter</summary>
+            <summary>Zerstörer-Bots · 13 Parameter</summary>
             <fieldset><legend>Geschütze der Bots auf Zerstörern</legend><div class="fields">
                 <div class="field"><label for="ddCannonRange">${destroyerParameters['CANNON_RANGE'].title}</label>
                     <p class="description">${destroyerParameters['CANNON_RANGE'].description}</p><span class="unit">Meter</span>
@@ -595,6 +620,26 @@
                     <p class="description">${destroyerParameters['PLAYER_SHIP_SPREAD_FACTOR'].description}</p><span class="unit">Faktor</span>
                     <input id="ddPlayerShipSpreadFactor" type="number" step="any" min="0" max="10" m:binding="ddPlayerShipSpreadFactor" m:error-class="error" required>
                     <div class="error" m:message-for="ddPlayerShipSpreadFactor"></div></div>
+            </div></fieldset>
+            <fieldset><legend>Ausguck der Bot-Zerstörer</legend><div class="fields">
+                <div class="field"><label for="ddTorpedoSightRange">${destroyerParameters['TORPEDO_SIGHT_RANGE'].title}</label>
+                    <p class="description">${destroyerParameters['TORPEDO_SIGHT_RANGE'].description}</p><span class="unit">Meter</span>
+                    <input id="ddTorpedoSightRange" type="number" step="any" min="0" m:binding="ddTorpedoSightRange" m:error-class="error" required>
+                    <div class="error" m:message-for="ddTorpedoSightRange"></div></div>
+                <div class="field"><label for="ddTorpedoReactionTime">${destroyerParameters['TORPEDO_REACTION_TIME'].title}</label>
+                    <p class="description">${destroyerParameters['TORPEDO_REACTION_TIME'].description}</p><span class="unit">Sekunden</span>
+                    <input id="ddTorpedoReactionTime" type="number" step="any" min="0" m:binding="ddTorpedoReactionTime" m:error-class="error" required>
+                    <div class="error" m:message-for="ddTorpedoReactionTime"></div></div>
+                <div class="field"><label for="ddTorpedoEvadePercent">${destroyerParameters['TORPEDO_EVADE_PROBABILITY'].title}</label>
+                    <p class="description">${destroyerParameters['TORPEDO_EVADE_PROBABILITY'].description}</p><span class="unit">Prozent</span>
+                    <input id="ddTorpedoEvadePercent" type="number" step="any" min="0" max="100" m:binding="ddTorpedoEvadePercent" m:error-class="error" required>
+                    <div class="error" m:message-for="ddTorpedoEvadePercent"></div></div>
+            </div></fieldset>
+            <fieldset><legend>Geleitschutz</legend><div class="fields">
+                <div class="field"><label for="ddEscortRange">${destroyerParameters['ESCORT_RANGE'].title}</label>
+                    <p class="description">${destroyerParameters['ESCORT_RANGE'].description}</p><span class="unit">Meter</span>
+                    <input id="ddEscortRange" type="number" step="any" min="0" m:binding="ddEscortRange" m:error-class="error" required>
+                    <div class="error" m:message-for="ddEscortRange"></div></div>
             </div></fieldset>
 </details>
         <div class="actions">

@@ -14,11 +14,16 @@ import java.util.*;
 final class FreighterTraffic {
   static final int PER_FLEET = 3;
   /** Lane points: how many, how much open water around each, and how far apart at least. */
-  private static final int NODE_COUNT = 80;
+  private static final int NODE_COUNT = 200;
   private static final double NODE_CLEARANCE = 45;
-  private static final double MIN_NODE_SPACING = 250;
+  private static final double MIN_NODE_SPACING = 190;
   private static final double GRID_STEP = 45;
-  private static final int LINKS_PER_NODE = 4;
+  /** At most this many lanes meet at a point; a lane is at most this long (dead ends may reach further). */
+  private static final int LINKS_PER_NODE = 5;
+  private static final double MAX_LINK_LENGTH = 800;
+  private static final double MAX_DEAD_END_LINK_LENGTH = 1400;
+  /** A lane keeps this far from lane points it does not serve, so no two lanes run into one. */
+  private static final double LANE_NODE_CLEARANCE = 60;
   /** Lane points lie at most this far from land, lane lines at most this far (the open sea looks empty). */
   private static final double MAX_NODE_LAND_DISTANCE = 250;
   private static final double MAX_LANE_LAND_DISTANCE = 400;
@@ -40,6 +45,14 @@ final class FreighterTraffic {
   /** A route has at least this length, so freighters cross the map instead of shuttling. */
   private static final double MIN_ROUTE_LENGTH = 1400;
   private static final double ARRIVAL_RADIUS = 70;
+  /** Within this distance of a lane point the freighter eases onto the next leg. */
+  private static final double TURN_LEAD = 220;
+  private static final int FREIGHTER_RUDDER = 20;
+  /** Shortcuts over the route's points: at most this many points and this long. */
+  private static final int MAX_SHORTCUT_NODES = 8;
+  private static final double MAX_SHORTCUT_LENGTH = 1600;
+  /** A shortcut keeps this much open water to each side: it passes coasts the lane points kept clear of. */
+  private static final double SHORTCUT_HALF_WIDTH = 60;
   /** Stop for a ship this close ahead (world units), within this distance of the bow line. */
   private static final double TRAFFIC_AHEAD = 2.4 * (8.9 + 8.4) * TORPEDO_BOAT_MODEL_SCALE * .5;
   private static final double TRAFFIC_SIDE = 2.2 * TORPEDO_BOAT_MODEL_SCALE;
@@ -57,8 +70,12 @@ final class FreighterTraffic {
 
   private final Network network;
   private final Random random;
+  private final WorldMap world;
+  /** Whether the straight line between two lane points is open water (see straightened), per pair. */
+  private final Map<Long, Boolean> shortcuts = new HashMap<>();
 
   FreighterTraffic(WorldMap world, long seed) {
+    this.world = world;
     network = NETWORKS.computeIfAbsent(world, FreighterTraffic::buildNetwork);
     random = new Random(seed);
   }
@@ -73,15 +90,26 @@ final class FreighterTraffic {
 
   /** Every fleet's freighters, each on a lane point of its own, spread over the map. */
   List<Freighter> createFreighters(List<String> teamIds, int perFleet) {
+    Map<String, Integer> counts = new LinkedHashMap<>();
+    teamIds.forEach(team -> counts.put(team, perFleet));
+    return createFreighters(counts);
+  }
+
+  /** As many freighters per fleet as given (light and dark taking turns), while lane points last. */
+  List<Freighter> createFreighters(Map<String, Integer> perTeam) {
     List<Freighter> freighters = new ArrayList<>();
     if (!isUsable()) return freighters;
     List<Integer> order = new ArrayList<>();
     for (int i = 0; i < network.nodes().size(); i++) order.add(i);
     Collections.shuffle(order, random);
-    for (int i = 0; i < perFleet * teamIds.size() && i < order.size(); i++) {
+    List<String> teams = new ArrayList<>(perTeam.keySet());
+    int most = perTeam.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+    List<String[]> slots = new ArrayList<>();
+    for (int n = 1; n <= most; n++) for (String team : teams) if (perTeam.get(team) >= n) slots.add(new String[] {team, team + "-H" + n});
+    for (int i = 0; i < slots.size() && i < order.size(); i++) {
       int node = order.get(i);
-      String teamId = teamIds.get(i % teamIds.size());
-      Freighter freighter = new Freighter(teamId + "-H" + (i / teamIds.size() + 1), teamId, network.nodes().get(node), 0, "scenario");
+      String teamId = slots.get(i)[0];
+      Freighter freighter = new Freighter(slots.get(i)[1], teamId, network.nodes().get(node), 0, "scenario");
       startRoute(freighter, node);
       freighter.heading = MathSupport.normalizeAngle(bearing(freighter.position(), freighter.lane.get(0)));
       freighter.motionStartHeading = freighter.heading;
@@ -109,9 +137,21 @@ final class FreighterTraffic {
       target = laneTarget(freighter);
     }
     double desired = bearing(freighter.position(), target);
-    if (mustGiveWay(freighter, ships) && openWaterAhead(freighter.position(), desired + GIVE_WAY_TURN, world))
-      desired += GIVE_WAY_TURN;
-    int rudder = BotHelm.rudder(freighter.heading(), freighter.turnVelocity(), freighter.speed(), desired);
+    // Before a bend it starts to turn early, onto the next leg, instead of turning hard at the point.
+    double toTarget = freighter.position().distanceTo(target);
+    if (toTarget < TURN_LEAD && freighter.laneIndex + 1 < freighter.lane.size()) {
+      Vector2 following = freighter.lane.get(freighter.laneIndex + 1);
+      double share = (1 - toTarget / TURN_LEAD) * .5;
+      desired += MathSupport.normalizeAngle(bearing(target, following) - desired) * share;
+    }
+    boolean giveWay = mustGiveWay(freighter, ships) && openWaterAhead(freighter.position(), desired + GIVE_WAY_TURN, world);
+    if (giveWay) desired += GIVE_WAY_TURN;
+    // A merchant's helm: moderate rudder and wide bends; hard over only to give way.
+    // Land close ahead: hard over like before, a moderate helm would not bring her round in time.
+    boolean landAhead = !openWaterAhead(freighter.position(), freighter.heading(), world);
+    int rudder = giveWay || landAhead ? BotHelm.rudder(freighter.heading(), freighter.turnVelocity(), freighter.speed(), desired)
+        : (int) Math.round(MathSupport.clamp((MathSupport.normalizeAngle(desired - freighter.heading()) - freighter.turnVelocity() * .9) / .6, -1, 1)
+            * FREIGHTER_RUDDER * (freighter.speed() < -.05 ? -1 : 1));
     if (backingOff(freighter, rudder, now)) return;
     int engine = now < freighter.underFireUntil ? ENGINE_FULL : freighter.cruiseOrder;
     // Cheap safety: stop for a ship close ahead, or when the bow would run onto land.
@@ -232,14 +272,54 @@ final class FreighterTraffic {
       lane.add(network.nodes().get(from));
     } else {
       int to = reachable.get(random.nextInt(reachable.size()));
-      LinkedList<Vector2> path = new LinkedList<>();
-      for (Integer node = to; node != null && node != from; node = previous.get(node)) path.addFirst(network.nodes().get(node));
-      lane.addAll(path);
+      LinkedList<Integer> path = new LinkedList<>();
+      for (Integer node = to; node != null; node = previous.get(node)) path.addFirst(node);
+      List<Integer> straight = straightened(path);
+      for (int i = 1; i < straight.size(); i++) lane.add(network.nodes().get(straight.get(i)));
     }
     freighter.lane = List.copyOf(lane);
     freighter.laneIndex = 0;
     freighter.laneOffset = MIN_LANE_OFFSET + random.nextDouble() * (MAX_LANE_OFFSET - MIN_LANE_OFFSET);
     freighter.cruiseOrder = random.nextInt(3) == 0 ? ENGINE_TWO_THIRDS : ENGINE_HALF;
+  }
+
+  /**
+   * The route through the network with the corners it need not sail cut off: from each kept point it
+   * runs straight to the farthest later point of the route the open water allows. The dense net gives
+   * short zigzag legs; a freighter follows long straight lines with gentle bends instead.
+   */
+  private List<Integer> straightened(List<Integer> path) {
+    List<Integer> kept = new ArrayList<>();
+    int i = 0;
+    kept.add(path.get(0));
+    while (i < path.size() - 1) {
+      int next = i + 1;
+      for (int j = Math.min(path.size() - 1, i + MAX_SHORTCUT_NODES); j > i + 1; j--)
+        if (shortcutClear(path.get(i), path.get(j))) { next = j; break; }
+      kept.add(path.get(next));
+      i = next;
+    }
+    return kept;
+  }
+
+  private boolean shortcutClear(int a, int b) {
+    long key = Math.min(a, b) * 100_000L + Math.max(a, b);
+    Boolean known = shortcuts.get(key);
+    if (known != null) return known;
+    Vector2 from = network.nodes().get(a), to = network.nodes().get(b);
+    boolean clear = from.distanceTo(to) <= MAX_SHORTCUT_LENGTH;
+    if (clear) {
+      double heading = bearing(from, to);
+      Vector2 right = new Vector2(Math.cos(heading), -Math.sin(heading));
+      int steps = Math.max(1, (int) Math.ceil(from.distanceTo(to) / 25));
+      for (int k = 0; k <= steps && clear; k++) {
+        Vector2 point = from.add(to.subtract(from).scale((double) k / steps));
+        for (double side : new double[] {-SHORTCUT_HALF_WIDTH, -LANE_HALF_WIDTH, 0, LANE_HALF_WIDTH, SHORTCUT_HALF_WIDTH})
+          if (isLand(point.add(right.scale(side)), world)) { clear = false; break; }
+      }
+    }
+    shortcuts.put(key, clear);
+    return clear;
   }
 
   /** The lane point shifted to this freighter's side of the lane, so freighters do not share one line. */
@@ -330,21 +410,39 @@ final class FreighterTraffic {
       if (best < 0 || nearest[best] < MIN_NODE_SPACING) break;
       nodes.add(candidates.get(best));
     }
+    // Shortest lanes first and none crossing another: a dense net of short legs without bundles of
+    // long diagonals over each other. Points left at a dead end then get one more lane, a little longer.
     List<List<Integer>> links = new ArrayList<>();
     for (int i = 0; i < nodes.size(); i++) links.add(new ArrayList<>());
-    for (int i = 0; i < nodes.size(); i++) {
-      final int from = i;
-      List<Integer> byDistance = new ArrayList<>();
-      for (int j = 0; j < nodes.size(); j++) if (j != i) byDistance.add(j);
-      byDistance.sort(Comparator.comparingDouble(j -> nodes.get(j).distanceTo(nodes.get(from))));
-      int added = 0;
-      for (int j : byDistance) {
-        if (added >= LINKS_PER_NODE) break;
-        if (links.get(i).contains(j)) { added++; continue; }
-        if (!laneClear(nodes.get(i), nodes.get(j), world, landDistance)) continue;
-        links.get(i).add(j);
-        links.get(j).add(i);
-        added++;
+    List<int[]> pairs = new ArrayList<>();
+    for (int i = 0; i < nodes.size(); i++)
+      for (int j = i + 1; j < nodes.size(); j++)
+        if (nodes.get(i).distanceTo(nodes.get(j)) <= MAX_DEAD_END_LINK_LENGTH) pairs.add(new int[] {i, j});
+    pairs.sort(Comparator.comparingDouble(pair -> nodes.get(pair[0]).distanceTo(nodes.get(pair[1]))));
+    List<int[]> lanes = new ArrayList<>();
+    for (int[] pair : pairs) {
+      if (nodes.get(pair[0]).distanceTo(nodes.get(pair[1])) > MAX_LINK_LENGTH) break;
+      if (links.get(pair[0]).size() >= LINKS_PER_NODE || links.get(pair[1]).size() >= LINKS_PER_NODE) continue;
+      tryLink(pair, nodes, links, lanes, world, landDistance);
+    }
+    for (int node = 0; node < nodes.size(); node++) {
+      if (links.get(node).size() > 1) continue;
+      for (int[] pair : pairs) {
+        if (pair[0] != node && pair[1] != node) continue;
+        if (links.get(node).contains(pair[0] == node ? pair[1] : pair[0])) continue;
+        if (tryLink(pair, nodes, links, lanes, world, landDistance) && links.get(node).size() > 1) break;
+      }
+    }
+    // A point still at a dead end is dropped (and with it any spur that leads only there): no freighter
+    // has to turn round in a bay.
+    for (boolean pruned = true; pruned; ) {
+      pruned = false;
+      for (int node = 0; node < nodes.size(); node++) {
+        if (links.get(node).size() != 1) continue;
+        int other = links.get(node).get(0);
+        links.get(node).clear();
+        links.get(other).remove(Integer.valueOf(node));
+        pruned = true;
       }
     }
     return largestConnectedPart(nodes, links);
@@ -389,6 +487,36 @@ final class FreighterTraffic {
         if (isLand(point.add(direction.scale(r)), world)) return false;
     }
     return true;
+  }
+
+  private static boolean tryLink(int[] pair, List<Vector2> nodes, List<List<Integer>> links, List<int[]> lanes,
+                                 WorldMap world, LandDistance landDistance) {
+    Vector2 a = nodes.get(pair[0]), b = nodes.get(pair[1]);
+    for (int[] lane : lanes)
+      if (lane[0] != pair[0] && lane[0] != pair[1] && lane[1] != pair[0] && lane[1] != pair[1]
+          && segmentsCross(a, b, nodes.get(lane[0]), nodes.get(lane[1]))) return false;
+    for (int k = 0; k < nodes.size(); k++)
+      if (k != pair[0] && k != pair[1] && distanceToSegment(nodes.get(k), a, b) < LANE_NODE_CLEARANCE) return false;
+    if (!laneClear(a, b, world, landDistance)) return false;
+    links.get(pair[0]).add(pair[1]);
+    links.get(pair[1]).add(pair[0]);
+    lanes.add(pair);
+    return true;
+  }
+
+  private static boolean segmentsCross(Vector2 a, Vector2 b, Vector2 c, Vector2 d) {
+    double d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
+    return d1 * d2 < 0 && d3 * d4 < 0;
+  }
+
+  private static double cross(Vector2 o, Vector2 p, Vector2 q) {
+    return (p.x() - o.x()) * (q.z() - o.z()) - (p.z() - o.z()) * (q.x() - o.x());
+  }
+
+  private static double distanceToSegment(Vector2 p, Vector2 a, Vector2 b) {
+    double dx = b.x() - a.x(), dz = b.z() - a.z(), length = dx * dx + dz * dz;
+    double t = length < 1e-9 ? 0 : MathSupport.clamp(((p.x() - a.x()) * dx + (p.z() - a.z()) * dz) / length, 0, 1);
+    return Math.hypot(p.x() - a.x() - dx * t, p.z() - a.z() - dz * t);
   }
 
   private static boolean laneClear(Vector2 from, Vector2 to, WorldMap world, LandDistance landDistance) {

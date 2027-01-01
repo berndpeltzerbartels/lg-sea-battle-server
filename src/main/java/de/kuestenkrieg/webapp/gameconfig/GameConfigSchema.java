@@ -3,6 +3,7 @@ package de.kuestenkrieg.webapp.gameconfig;
 import dev.meak.ddl.Change;
 import dev.meak.ddl.ChangeSet;
 import dev.meak.ddl.DDL;
+import java.util.List;
 
 import static de.kuestenkrieg.webapp.gameconfig.GameConfigParameterType.*;
 
@@ -243,6 +244,31 @@ class GameConfigSchema {
     void tightenDestroyerBotCannon(DDL ddl) {
         // The bot cannons hit too rarely; a value changed in the admin is kept.
         ddl.sql("update game_config_parameters set parameter_value='0.006' where id='DESTROYER_BOT.CANNON_SPREAD' and parameter_value='0.008'");
+    }
+
+    @Change("019-seed-destroyer-torpedo-lookout")
+    void seedDestroyerTorpedoLookout(DDL ddl) {
+        var group = GameConfigParameterGroup.DESTROYER_BOT;
+        insertDefault(ddl, group, "TORPEDO_SIGHT_RANGE", DISTANCE, "320", "Sichtweite auf Torpedos",
+                "Bis zu dieser Entfernung bemerken die Ausguckposten eines Bot-Zerstörers eine Torpedolaufbahn, rundum. Läuft der Torpedo auf das Schiff zu, dreht der Zerstörer parallel zur Laufbahn und kehrt danach auf seinen Kurs zurück. Kleiner lässt Torpedos öfter treffen.");
+        insertDefault(ddl, group, "TORPEDO_REACTION_TIME", SECONDS, "2.0", "Reaktionszeit auf Torpedos",
+                "So lange vergeht zwischen dem Sichten eines Torpedos und dem Ruderlegen. Aus kurzer Entfernung abgefeuerte Torpedos treffen deshalb meist trotzdem.");
+        insertDefault(ddl, group, "TORPEDO_EVADE_PROBABILITY", NUMBER, "0.75", "Ausweichwahrscheinlichkeit",
+                "Anteil der gesichteten Torpedos, denen der Bot-Zerstörer ausweicht; die übrigen übersieht er. 100 bedeutet, er reagiert auf jeden gesichteten Torpedo.");
+        insertDefault(ddl, group, "ESCORT_RANGE", DISTANCE, "700", "Geleitabstand",
+                "Der Bot-Zerstörer sichert vor einem Frachter seiner Flotte, in langen Schlägen von Bug zu Bug. Kommt ein Gegner dem Frachter näher als dieser Abstand, greift er ihn an; danach kehrt er zum Frachter zurück. Größer lässt ihn weiter ausschwärmen und den Frachter öfter allein lassen.");
+    }
+
+    @Change("020-seed-destroyer-and-freighter-counts")
+    void seedDestroyerAndFreighterCounts(DDL ddl) {
+        var group = GameConfigParameterGroup.FLEET;
+        for (String team : List.of("LIGHT", "DARK")) {
+            String colour = team.equals("LIGHT") ? "Hell" : "Dunkel";
+            insertDefault(ddl, group, team + "_DESTROYERS", NUMBER, "1", "Zerstörer " + colour,
+                    "Bot-Zerstörer dieser Partei. Sie zählen zu den Torpedobooten; mindestens ein gewöhnliches Torpedoboot bleibt frei, damit ein Mensch es übernehmen kann.");
+            insertDefault(ddl, group, team + "_FREIGHTERS", NUMBER, "3", "Frachter " + colour,
+                    "Frachter dieser Partei auf den Schifffahrtswegen, zusätzlich zur Flotte. Gilt ab der nächsten Runde.");
+        }
     }
 
     private void insertDefault(DDL ddl, String name, GameConfigParameterType type, String value,

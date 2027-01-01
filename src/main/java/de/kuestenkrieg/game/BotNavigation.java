@@ -22,8 +22,16 @@ final class BotNavigation {
     BotAircraftEvasion aircraftEvasion;
     Course route, encounter, near, forward;
     Vector2 largeWaypoint, routeWaypoint;
+    /** A detour point round land, kept until reached (see planRoute). */
+    Vector2 detourWaypoint;
+    Vector2 detourGoal;
+    static final double DETOUR_REACHED = 60;
+    /** A goal that has moved this far since the detour was chosen is a new goal: plan afresh. */
+    static final double DETOUR_GOAL_MOVE = 400;
     /** The destroyer's distant point while it fights with its guns; kept across route updates. */
     Vector2 gunneryWaypoint;
+    /** Destroyer lookouts: when each running torpedo was first seen (see DestroyerTorpedoLookout). */
+    final java.util.Map<String, Double> torpedoSightings = new java.util.HashMap<>();
     boolean directAttackRoute;
     final BotCruiseAcceleration acceleration = new BotCruiseAcceleration();
     final BotHelm.Helmsman helmsman = new BotHelm.Helmsman();
@@ -66,6 +74,36 @@ final class BotNavigation {
     /** Each finer scan aims at its parent's point; a failed scan contributes no point. */
     void planRoute(Vehicle ship, Vector2 destination, int engineOrder, NavigationService navigation, WorldMap world) {
         double largeRange = planningRange(ship, world);
+        // A detour round land, once chosen, is sailed to its point: the goal behind the land has not moved
+        // much, so turning back the moment the direct line looks clear for a short way only leads into the
+        // same coast again. It ends when the point is reached, the point itself is no longer free, or the
+        // direct line to the goal is clear over the full planning range.
+        if (detourWaypoint != null) {
+            double toDestination = ship.position().distanceTo(destination);
+            boolean reached = ship.position().distanceTo(detourWaypoint) < DETOUR_REACHED;
+            boolean directClear = clearTowards(ship, destination, Math.min(toDestination, largeRange), navigation, world);
+            boolean newGoal = detourGoal == null || detourGoal.distanceTo(destination) > DETOUR_GOAL_MOVE;
+            // The kept point becomes the goal of the usual planning: small rocks on the way are still avoided.
+            if (!reached && !directClear && !newGoal) {
+                planStages(ship, detourWaypoint, ship.position().distanceTo(detourWaypoint), engineOrder, navigation, world);
+                return;
+            }
+            detourWaypoint = null;
+        }
+        planStages(ship, destination, largeRange, engineOrder, navigation, world);
+        if (route != null) {
+            // Steering off the direct line means land is in the way: keep that detour (see above).
+            Vector2 detour = largeWaypoint != null ? largeWaypoint : routeWaypoint;
+            if (Math.abs(MathSupport.normalizeAngle(bearing(ship.position(), detour) - bearing(ship.position(), destination))) > 1e-6
+                    && ship.position().distanceTo(detour) > DETOUR_REACHED * 2) {
+                detourWaypoint = detour;
+                detourGoal = destination;
+            }
+        }
+    }
+
+    private void planStages(Vehicle ship, Vector2 destination, double largeRange, int engineOrder,
+                            NavigationService navigation, WorldMap world) {
         largeWaypoint = largeRange > ROUTE_RANGE
                 ? freeWaypoint(ship, destination, largeRange, navigation, world) : null;
         Vector2 inherited = largeWaypoint == null ? destination : largeWaypoint;
@@ -80,6 +118,11 @@ final class BotNavigation {
             forward = null;
             near = null;
         } else route = new Course(bearing(ship.position(), routeWaypoint), engineOrder);
+    }
+
+    private static boolean clearTowards(Vehicle ship, Vector2 point, double distance, NavigationService navigation, WorldMap world) {
+        if (distance < .001) return true;
+        return pathClear(ship, bearing(ship.position(), point), distance, navigation, nearbyLand(ship, world, distance));
     }
 
     static Vector2 freeWaypoint(Vehicle ship, Vector2 destination, double range,

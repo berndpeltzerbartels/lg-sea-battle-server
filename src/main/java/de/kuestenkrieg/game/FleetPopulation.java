@@ -26,12 +26,12 @@ final class FleetPopulation {
     private int target(Fleet fleet) { return sizes.total(fleet.teamId()); }
 
     /**
-     * One of each colour's torpedo-boat slots is its bot destroyer, from two boats on, so a person can
-     * always still take over an ordinary boat. The configured total stays the same.
+     * The configured number of each colour's torpedo-boat slots are its bot destroyers, from two boats on and
+     * always leaving one ordinary boat, so a person can still take one over. The configured total stays the same.
      */
     static int slots(FleetSizeConfig sizes, String team, String type) {
         int boats = sizes.count(team, "torpedo-boat");
-        int destroyers = boats >= 2 ? 1 : 0;
+        int destroyers = boats >= 2 ? Math.min(sizes.count(team, Destroyer.TYPE), boats - 1) : 0;
         return switch (type) {
             case Destroyer.TYPE -> destroyers;
             case "torpedo-boat" -> boats - destroyers;

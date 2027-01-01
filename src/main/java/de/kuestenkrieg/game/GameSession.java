@@ -118,18 +118,26 @@ public final class GameSession {
         if (!adjustableFleet || !fleets.containsKey("light") || !fleets.containsKey("dark")) return;
         freighterTraffic = new FreighterTraffic(worldMap, id.hashCode());
         if (!freighterTraffic.isUsable()) return;
-        freighters.addAll(freighterTraffic.createFreighters(List.of("light", "dark"), FreighterTraffic.PER_FLEET));
+        var size = runtimeConfigSource.get() == null ? null : runtimeConfigSource.get().fleetSize();
+        int light = size == null ? FreighterTraffic.PER_FLEET : size.count("light", "freighter");
+        int dark = size == null ? FreighterTraffic.PER_FLEET : size.count("dark", "freighter");
+        Map<String, Integer> perTeam = new LinkedHashMap<>();
+        perTeam.put("light", light);
+        perTeam.put("dark", dark);
+        freighters.addAll(freighterTraffic.createFreighters(perTeam));
     }
 
-    /** The open-sea maps give each colour one bot destroyer that people can join as gunners. */
+    /** The open-sea maps give each colour its bot destroyers (admin: fleet size) that people can join as gunners. */
     private void designateBotDestroyers() {
         if (!adjustableFleet) return;
         var size = runtimeConfigSource.get() == null ? null : runtimeConfigSource.get().fleetSize();
         for (Fleet fleet : fleets.values()) {
             if (!fleet.teamId().equals("light") && !fleet.teamId().equals("dark")) continue;
             long boats = fleet.ships().stream().filter(v -> v instanceof TorpedoBoat).count();
-            boolean configured = size == null || FleetPopulation.slots(size, fleet.teamId(), Destroyer.TYPE) > 0;
-            if (configured && boats >= 2) fleet.designateBotDestroyer();
+            if (boats < 2) continue;
+            int wanted = size == null ? de.kuestenkrieg.webapp.gameconfig.FleetSizeConfig.DEFAULT_DESTROYERS
+                    : FleetPopulation.slots(size, fleet.teamId(), Destroyer.TYPE);
+            fleet.designateBotDestroyers((int) Math.min(wanted, boats - 1));
         }
     }
 
@@ -313,9 +321,21 @@ public final class GameSession {
             BotNavigation plan = vehicle instanceof SurfaceVehicle surface ? surface.botNavigation : null;
             plans.add(new BotNavigationDebug.Plan(vehicle.id(), goal.kind().name(), goal.targetShipId(),
                     new Vector2(goal.x(), goal.z()), plan == null ? null : plan.largeWaypoint,
-                    plan == null ? null : plan.routeWaypoint));
+                    plan == null ? null : plan.routeWaypoint, plan == null ? null : plan.detourWaypoint,
+                    vehicle instanceof Destroyer destroyer ? destroyerMode(destroyer, goal) : null,
+                    vehicle instanceof Destroyer destroyer ? destroyer.escortFreighterId : null));
         }
         return new BotNavigationDebug(instanceId, nowSeconds, List.copyOf(plans));
+    }
+
+    /** What the bot destroyer is doing, for the admin debug map. */
+    private static String destroyerMode(Destroyer destroyer, BotGoal goal) {
+        if (destroyer.combingTorpedoId != null) return "evade";
+        if (destroyer.submarineSearch() != null || destroyer.botSubmarineAttackCourse != null) return "hunt";
+        if (goal.kind() == BotGoal.Kind.ENEMY) return "fight";
+        if (destroyer.escortWaypoint != null) return destroyer.engagedTargetId != null ? "escort-fire" : "escort";
+        if (destroyer.escortFreighterId != null) return "join";
+        return "patrol";
     }
 
     public synchronized GameSnapshot snapshot() {
@@ -895,6 +915,12 @@ public final class GameSession {
             if (candidates == null) candidates = allShips();
             BotGoal goal = goals.get(ship.id());
             Vehicle target = goal != null && goal.kind() == BotGoal.Kind.ENEMY ? goal.target() : null;
+            // A bot destroyer on its escort keeps its chosen enemy under fire without steering for it.
+            if (target == null && ship.isBotControlled()) {
+                Vehicle chosen = destroyer.botNavigation.target;
+                if (chosen != null && chosen.lifeId() == destroyer.botNavigation.targetLife && "active".equals(chosen.state()))
+                    target = chosen;
+            }
             BotDestroyerGunnery.fire(this, destroyer, target, crewedBotGunsByShipId.getOrDefault(ship.id(), Set.of()), candidates);
         }
     }

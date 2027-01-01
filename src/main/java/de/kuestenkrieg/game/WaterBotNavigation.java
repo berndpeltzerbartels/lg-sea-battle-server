@@ -132,10 +132,20 @@ final class WaterBotNavigation {
       return;
     }
     if (escapeBlockedWater(vehicle, waterVehicles, navigationService, worldMap, wreckObstacles)) return;
-    Optional<Torpedo> threat = visibleIncomingTorpedo(vehicle);
-    if (threat.isPresent()) {
-      evadeTorpedo(vehicle, threat.get(), navigationService, worldMap);
-      return;
+    if (vehicle instanceof Destroyer destroyer) {
+      // All-round lookouts with sight range, reaction time and a chance to miss the wake (admin settings).
+      Torpedo sighted = DestroyerTorpedoLookout.threat(destroyer, session, session.runtimeConfig().destroyerBot());
+      if (sighted != null) {
+        applyBotCommand(vehicle, DestroyerTorpedoLookout.combEngineOrder(),
+            DestroyerTorpedoLookout.combRudder(vehicle, sighted), navigationService, worldMap);
+        return;
+      }
+    } else {
+      Optional<Torpedo> threat = visibleIncomingTorpedo(vehicle);
+      if (threat.isPresent()) {
+        evadeTorpedo(vehicle, threat.get(), navigationService, worldMap);
+        return;
+      }
     }
     BotNavigation.Course urgent =
         escapeFromThreat == null
@@ -166,7 +176,7 @@ final class WaterBotNavigation {
       int rudder =
           aim != null && plan.directAttackRoute && selected == plan.route
               ? BotHelm.aimRudder(vehicle.heading(), vehicle.turnVelocity(), vehicle.speed(), aim, config)
-              : gunnery && selected == plan.route
+              : (gunnery || vehicle instanceof Destroyer escort && escort.escortWaypoint != null) && selected == plan.route
               ? BotHelm.gentleRudder(vehicle.heading(), vehicle.turnVelocity(), vehicle.speed(), selected.heading())
               : BotHelm.rudder(
                   vehicle.heading(), vehicle.turnVelocity(), vehicle.speed(), selected.heading());
@@ -183,9 +193,7 @@ final class WaterBotNavigation {
     if (contact != null && routeUpdated) fireBotWeapons(vehicle, contact, aim);
   }
 
-  static final double GUNNERY_CLOSE_RANGE = 300;
   static final double GUNNERY_FAR_RANGE = 480;
-  private static final double GUNNERY_APPROACH_RANGE = 700;
   private static final double GUNNERY_ROUTE_LENGTH = 600;
   /** A kept gunnery waypoint is renewed when nearer than this, or when the wanted course is this far off. */
   static final double GUNNERY_WAYPOINT_RENEW = 150;
@@ -202,18 +210,13 @@ final class WaterBotNavigation {
    * at gun range it runs across the bearing, close in it opens the range at 130 degrees. The side
    * nearer the current heading is kept, and small errors keep the course, so it runs straight lines.
    */
+  /**
+   * No broadside manoeuvres: with guns fore, aft and amidships at least one always bears. Beyond
+   * GUNNERY_FAR_RANGE the destroyer closes straight in; nearer it simply holds its course.
+   */
   double gunneryHeading(SurfaceVehicle vehicle, Vector2 enemy) {
-    double bearing = bearingTo(vehicle, enemy);
-    double distance = vehicle.position().distanceTo(enemy);
-    double offset;
-    if (distance >= GUNNERY_APPROACH_RANGE) offset = Math.toRadians(25);
-    else if (distance >= GUNNERY_FAR_RANGE) offset = Math.toRadians(25) + (GUNNERY_APPROACH_RANGE - distance)
-        / (GUNNERY_APPROACH_RANGE - GUNNERY_FAR_RANGE) * Math.toRadians(65);
-    else if (distance >= GUNNERY_CLOSE_RANGE) offset = Math.PI / 2;
-    else offset = Math.PI / 2 + Math.min(1, (GUNNERY_CLOSE_RANGE - distance) / 100) * Math.toRadians(40);
-    double left = MathSupport.normalizeAngle(bearing - offset), right = MathSupport.normalizeAngle(bearing + offset);
-    double heading = Math.abs(MathSupport.normalizeAngle(left - vehicle.heading()))
-        <= Math.abs(MathSupport.normalizeAngle(right - vehicle.heading())) ? left : right;
+    if (vehicle.position().distanceTo(enemy) <= GUNNERY_FAR_RANGE) return vehicle.heading();
+    double heading = bearingTo(vehicle, enemy);
     return Math.abs(MathSupport.normalizeAngle(heading - vehicle.heading())) < GUNNERY_STEADY_COURSE
         ? vehicle.heading() : heading;
   }
