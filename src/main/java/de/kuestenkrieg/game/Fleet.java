@@ -33,12 +33,16 @@ final class Fleet {
         return Destroyer.TYPE.equals(slotVehicleTypes.get(vehicle.id()));
     }
 
-    /** Turns one bot torpedo boat into the colour's bot destroyer, keeping the fleet size. */
-    void designateBotDestroyer() {
-        if (ships.stream().anyMatch(this::isBotDestroyerSlot)) return;
-        ships.stream().filter(v -> v.isBotControlled() && "torpedo-boat".equals(v.vehicleType())
-                        && "torpedo-boat".equals(intendedVehicleType(v)))
-                .findFirst().ifPresent(v -> restoreSlotAs(v, Destroyer.TYPE));
+    /** Turns bot torpedo boats into the colour's bot destroyers until it has this many, keeping the fleet size. */
+    void designateBotDestroyers(int count) {
+        long have = ships.stream().filter(this::isBotDestroyerSlot).count();
+        var boats = ships.stream().filter(v -> v.isBotControlled() && "torpedo-boat".equals(v.vehicleType())
+                        && "torpedo-boat".equals(intendedVehicleType(v))).toList();
+        for (Vehicle boat : boats) {
+            if (have >= count) return;
+            restoreSlotAs(boat, Destroyer.TYPE);
+            have++;
+        }
     }
 
     /** Gives a bot destroyer's crew a handle for the weapon commands; the bot keeps the helm. */

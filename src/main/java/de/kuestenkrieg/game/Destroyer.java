@@ -13,6 +13,20 @@ public final class Destroyer extends TorpedoBoat {
   public static final List<String> EXTRA_GUNS = List.of("cannon-aft", "flak-aft", "cannon-mid");
   private final double[] extraAims = new double[EXTRA_GUNS.size() * 2];
 
+  /** Bot escort (see DestroyerEscort): the guarded freighter and the bow quarter the screen runs to. */
+  String escortFreighterId;
+  int escortSide = 1;
+  Vector2 escortWaypoint;
+  /** The freighter's general course when the current screen leg was set. */
+  double escortLegCourse;
+  /** The enemy the bot destroyer is fighting, and until when that fight goes on at least. */
+  String engagedTargetId;
+  double engagedUntil = Double.NEGATIVE_INFINITY;
+  /** Steering for the engaged enemy to bring it within gun range (see TorpedoBoatBotTargetSelection). */
+  boolean closingIn;
+  /** The torpedo whose track the bot destroyer is combing, until it has passed. */
+  String combingTorpedoId;
+
   public Destroyer(String id, String team, Vector2 position, double heading, String controller) {
     super(id, team, position, heading, controller);
     // The crewed flak stands ahead of the bridge; facing aft it would point at the wheelhouse.

@@ -19,7 +19,8 @@ public final class TorpedoBoatBotTargetSelection implements VehicleBotTargetSele
 
   @Override
   public Vehicle select(TorpedoBoat boat, BotTargetSituation situation, long tickId) {
-    return waterTargets.select(boat, situation, tickId);
+    Vehicle chosen = waterTargets.select(boat, situation, tickId);
+    return boat instanceof Destroyer destroyer ? DestroyerEscort.keptTarget(destroyer, situation, chosen) : chosen;
   }
 
   @Override
@@ -69,6 +70,47 @@ public final class TorpedoBoatBotTargetSelection implements VehicleBotTargetSele
 
   private BotGoal navigationGoal(
       BotTargetSituation situation, TorpedoBoat boat, Vehicle contact, boolean advanceSearch) {
+    if (boat instanceof Destroyer destroyer) {
+      Freighter escorted = DestroyerEscort.freighter(destroyer, situation.session());
+      // A submarine hunt (sonar search or a sighted periscope) runs its course first: it is short.
+      boolean hunting = destroyer.submarineSearch() != null || destroyer.botSubmarineAttackCourse != null;
+      if (escorted != null && !hunting) {
+        var config = situation.config().destroyerBot();
+        double leash = config.escortRange();
+        // Escort first: only an enemy near the freighter draws the destroyer off its screen. On the way
+        // to a freighter still far off, it takes on whatever comes within reach of its guns.
+        boolean underway = destroyer.position().distanceTo(escorted.position()) > leash + DestroyerEscort.SCREEN_AHEAD;
+        double distance = contact == null ? Double.POSITIVE_INFINITY : destroyer.position().distanceTo(contact.position());
+        // A fight once begun goes on a little further out, so it does not break off at the edge of range.
+        double now = situation.timeSeconds();
+        boolean engaged = contact != null && contact.id().equals(destroyer.engagedTargetId);
+        double reach = config.cannonRange() + (engaged ? DestroyerEscort.ENGAGE_MARGIN : 0);
+        // A fight once begun lasts at least ENGAGE_SECONDS while the enemy stays in reach: no turning back to
+        // the freighter as soon as the enemy crosses the edge of gun range, and round again when it is back.
+        if (contact != null && (engaged && now < destroyer.engagedUntil && distance <= reach
+            || DestroyerEscort.threatens(escorted, contact, leash)
+            || DestroyerEscort.carriesTorpedoes(contact) && distance <= reach
+            || underway && distance <= reach)) {
+          if (!engaged) destroyer.engagedTargetId = contact.id();
+          destroyer.engagedUntil = Math.max(destroyer.engagedUntil, engaged ? destroyer.engagedUntil : now + DestroyerEscort.ENGAGE_SECONDS);
+          // The guns reach far: within range it simply shoots and keeps to its escort. It steers for the
+          // enemy only to bring it within range, and then stops closing in well inside it.
+          double hold = config.cannonRange() * (destroyer.closingIn ? DestroyerEscort.CLOSE_IN_UNTIL : DestroyerEscort.CLOSE_IN_FROM);
+          // It follows an enemy it cannot reach with its guns (too far, or out of sight behind a headland),
+          // and stops following as soon as the guns reach it.
+          destroyer.closingIn = distance > hold
+              || !BotDestroyerGunnery.clearSight(destroyer, contact, situation.session().worldMap());
+          if (destroyer.closingIn) {
+            destroyer.escortWaypoint = null;
+            return BotGoal.enemy(contact);
+          }
+        } else {
+          destroyer.engagedTargetId = null;
+          destroyer.closingIn = false;
+        }
+        return DestroyerEscort.goal(destroyer, escorted, situation.session().worldMap());
+      }
+    }
     var search = boat.submarineSearch();
     boolean localContact =
         contact != null
