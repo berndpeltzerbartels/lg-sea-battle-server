@@ -2983,7 +2983,7 @@ public final class GameSession {
             for (Vehicle other : active) {
                 if (other == ship) continue;
                 double distance = squaredDistance(point, other.position());
-                if (distance < spacingSquared) free = false;
+                if (distance < spacingSquared || inFreighterPath(other, point)) free = false;
                 if (!other.teamId().equals(ship.teamId())) nearestEnemy = Math.min(nearestEnemy, distance);
             }
             for (Vector2 other : reserved)
@@ -3030,13 +3030,28 @@ public final class GameSession {
         }
         return allShips().stream()
                 .filter(ship -> "active".equals(ship.state()))
-                .anyMatch(ship -> ship.position().distanceTo(candidate) < RESPAWN_MIN_SHIP_DISTANCE);
+                .anyMatch(ship -> ship.position().distanceTo(candidate) < RESPAWN_MIN_SHIP_DISTANCE
+                        || inFreighterPath(ship, candidate));
+    }
+
+    /** A freighter cannot be rammed and keeps its lane: a ship set down ahead of it has no time to get clear. */
+    static final double RESPAWN_FREIGHTER_AHEAD = 600;
+    static final double RESPAWN_FREIGHTER_ASTERN = 80;
+    static final double RESPAWN_FREIGHTER_SIDE = 120;
+
+    static boolean inFreighterPath(Vehicle ship, Vector2 candidate) {
+        if (!(ship instanceof Freighter)) return false;
+        double dx = candidate.x() - ship.position().x(), dz = candidate.z() - ship.position().z();
+        double along = dx * Math.sin(ship.heading()) + dz * Math.cos(ship.heading());
+        double side = dx * Math.cos(ship.heading()) - dz * Math.sin(ship.heading());
+        return along > -RESPAWN_FREIGHTER_ASTERN && along < RESPAWN_FREIGHTER_AHEAD && Math.abs(side) < RESPAWN_FREIGHTER_SIDE;
     }
 
     private double distanceToNearestHumanShip(Vector2 candidate) {
         return allShips().stream()
                 .filter(ship -> "active".equals(ship.state()))
-                .filter(ship -> !"bot".equals(ship.controlledBy()))
+                // Freighters are run by the scenario, not by a player: they must not push bots into a player's radar.
+                .filter(Vehicle::isHumanControlled)
                 .mapToDouble(ship -> ship.position().distanceTo(candidate))
                 .min()
                 .orElse(Double.POSITIVE_INFINITY);
