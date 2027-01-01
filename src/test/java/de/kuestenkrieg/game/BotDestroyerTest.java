@@ -291,6 +291,29 @@ class BotDestroyerTest {
     assertEquals(0, slow[2], "Out of sight nothing happens");
   }
 
+  @Test
+  void peopleAtTheGunsOfABotDestroyerHearThePeriscopeReport() {
+    for (boolean crewed : new boolean[] {false, true}) {
+      double periscopeY = (-.26 - 1.6) * SeaBattleGameConfig.TORPEDO_BOAT_SCALE;
+      var light = List.of(new VehicleSetup("light-1", "light", new Vector2(0, 0), 0, "bot", 0, 0, 1e6, "destroyer", 0));
+      var dark = List.of(new VehicleSetup("dark-1", "dark", new Vector2(0, 40), 0, "bot", 0, 0, 1e6, "submarine", periscopeY));
+      var session = new GameSession(new GameSetup("crew-warning", new WorldMap(9801, List.of()),
+          List.of(new FleetSetup("light", light), new FleetSetup("dark", dark)), List.of(new Vector2(0, 0))));
+      var sub = (Submarine) session.calculationShips().stream().filter(v -> v.id().equals("dark-1")).findFirst().orElseThrow();
+      sub.botDepth("periscope");
+      for (int i = 0; i < 300 && Math.abs(sub.y() - periscopeY) > .05; i++) sub.updateDepth(.1);
+      if (crewed) session.crewedBotGuns("light-1", java.util.Map.of("gunner-1", "cannon"));
+      Object warning = null;
+      for (int tick = 0; tick < 20 && warning == null; tick++) {
+        sub.updateDepth(.1);
+        session.update(.1, new RadarService(), new NavigationService(), session.worldMap());
+        warning = session.snapshot().periscopeWarnings().get("light-1");
+      }
+      if (crewed) assertNotNull(warning, "A gunner aboard the bot destroyer gets the periscope report");
+      else assertNull(warning, "Nobody aboard, nobody to tell");
+    }
+  }
+
   /** Seconds until the periscope submarine is sunk, or infinity. */
   private static double periscopeSunkAt(double bearing, double distance, double seconds) {
     double periscopeY = (-.26 - 1.6) * SeaBattleGameConfig.TORPEDO_BOAT_SCALE;

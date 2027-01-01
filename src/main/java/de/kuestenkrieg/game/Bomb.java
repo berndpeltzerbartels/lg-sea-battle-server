@@ -11,6 +11,9 @@ final class Bomb {
     private final Vector2 launchPosition;
     private final double launchAltitude;
     private Vector2 position;
+    /** Where the bomb was a tick ago: a bomb striking a deck is found along this last piece of its path. */
+    private Vector2 previousPosition;
+    private double previousAltitude;
     private final double heading;
     private final double horizontalSpeed;
     private final double droppedAtSeconds;
@@ -33,6 +36,8 @@ final class Bomb {
         this.launchAltitude = Math.max(SEA_LEVEL, altitude);
         this.position = position;
         this.altitude = launchAltitude;
+        this.previousPosition = position;
+        this.previousAltitude = launchAltitude;
         this.heading = heading;
         this.horizontalSpeed = Math.max(0, horizontalSpeed);
         this.verticalSpeed = initialVerticalSpeed;
@@ -57,6 +62,26 @@ final class Bomb {
         return position;
     }
 
+    double altitude() {
+        return altitude;
+    }
+
+    /** The point of the last tick's path at this altitude (clamped to that piece of path). */
+    Vector2 pointAtAltitude(double level) {
+        return pointAtAltitude(level, position, altitude);
+    }
+
+    private Vector2 pointAtAltitude(double level, Vector2 end, double endAltitude) {
+        double drop = previousAltitude - endAltitude;
+        double t = drop <= 1e-9 ? 1 : MathSupport.clamp((previousAltitude - level) / drop, 0, 1);
+        return new Vector2(previousPosition.x() + (end.x() - previousPosition.x()) * t,
+                previousPosition.z() + (end.z() - previousPosition.z()) * t);
+    }
+
+    double previousAltitude() {
+        return previousAltitude;
+    }
+
     String state() {
         return state;
     }
@@ -79,10 +104,14 @@ final class Bomb {
             return;
         }
 
+        previousPosition = position;
+        previousAltitude = altitude;
         position = position.add(Vector2.fromHeading(heading).scale(horizontalSpeed * deltaSeconds));
         verticalSpeed += GRAVITY * deltaSeconds;
         altitude -= verticalSpeed * deltaSeconds;
         if (altitude <= SEA_LEVEL) {
+            // Where it actually meets the sea, not where a whole tick would have carried it.
+            position = pointAtAltitude(SEA_LEVEL, position, altitude);
             altitude = SEA_LEVEL;
             state = "detonated";
         }

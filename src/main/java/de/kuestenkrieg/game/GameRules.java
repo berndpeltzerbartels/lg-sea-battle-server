@@ -9,10 +9,9 @@ final class GameRules {
   static final double TORPEDO_BROAD_PHASE_RADIUS = 6.2;
   static final double TORPEDO_HULL_MARGIN = 0.28;
   static final double TORPEDO_SWEEP_STEP = 1.15;
-  static final double BOMB_HIT_RADIUS = 6.6;
   static final double BOMB_HULL_MARGIN = 1.35;
-  static final int BOMBS_PER_DROP = 12;
-  static final double BOMB_RELEASE_INTERVAL_SECONDS = 0.12;
+  static final int BOMBS_PER_DROP = 4;
+  static final double BOMB_RELEASE_INTERVAL_SECONDS = 0.5;
   static final double BOT_SCOUT_PLANE_BOMB_COOLDOWN_SECONDS = 4.5;
   static final double BOT_SCOUT_PLANE_TORPEDO_COOLDOWN_SECONDS = 12.0;
   static final double BOT_SCOUT_PLANE_ATTACK_RANGE = 620.0;
@@ -66,7 +65,7 @@ final class GameRules {
   static final double BOT_SCOUT_PLANE_CLOSE_REALIGN_PENALTY = 260.0;
   static final double BOMB_DROP_FORWARD_OFFSET = 0.6;
   static final double BOMB_DROP_VERTICAL_OFFSET = 0.65;
-  static final double BOMB_PATTERN_LATERAL_SPACING = 0.18;
+  static final double BOMB_PATTERN_LATERAL_SPACING = 0.0;
   static final double BOMB_PATTERN_HEADING_JITTER = 0.008;
   static final double BOMB_PATTERN_SPEED_JITTER = 1.1;
   static final double BOMB_DROP_COOLDOWN_SECONDS = 2.8;
