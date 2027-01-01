@@ -10,6 +10,8 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
   /** The rudder angle last ordered; with a hand-turned wheel the rudder follows it over time. */
   protected int rudderOrder;
   protected String controlledBy;
+  /** Given once by the session's ShipDesignations; a converted hull gets the name of its new type. */
+  private String designation;
   protected String state = "active";
   private int torpedoesRemaining = 12;
   protected double nextFireTime;
@@ -71,6 +73,7 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
     copy.rudderDegrees = rudderDegrees;
     copy.state = state;
     copy.lifeId = lifeId;
+    copy.designation = designation;
     copy.flakAim(flakYawValue(), flakPitchValue());
     copy.cannonAim(cannonYawValue(), cannonPitchValue());
     if (copy instanceof Destroyer destroyer && this instanceof Destroyer old) destroyer.copyExtraGunAims(old);
@@ -93,6 +96,14 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
 
   public final String state() {
     return state;
+  }
+
+  final String designation() {
+    return designation;
+  }
+
+  final void designation(String value) {
+    designation = value;
   }
 
   public final String controlledBy() {
@@ -406,6 +417,7 @@ public abstract sealed class Vehicle permits SurfaceVehicle, ScoutPlane {
         depthState(),
         lifeId,
         extraGunAimsValue(),
-        hullTiltValue());
+        hullTiltValue(),
+        designation);
   }
 }

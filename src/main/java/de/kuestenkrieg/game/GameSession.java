@@ -75,6 +75,12 @@ public final class GameSession {
     private int lastRespawnCandidateIndex = -1;
     private long humanRespawnSelections;
     private final Set<String> playersAwaitingRespawn = new HashSet<>();
+    private final ShipDesignations designations = new ShipDesignations();
+    private final List<ShipLossSnapshot> shipLosses = new ArrayList<>();
+    private int nextShipLossId = 1;
+
+    /** What sank a ship: the ship that fired, rammed or sank beside it, and with what. */
+    private record LossCause(String shipId, String weapon) {}
     double nowSeconds;
     double nextBotScoutPlaneTorpedoTime;
     private String state = "running";
@@ -168,7 +174,7 @@ public final class GameSession {
         if (!"running".equals(state)) return Optional.empty();
         Fleet fleet = fleets.get(team);
         if (fleet == null) return Optional.empty();
-        return assignPlayerShip(fleet, player, preferred == null ? fleet.previousVehicleType(player) : preferred).map(Vehicle::snapshot);
+        return assignPlayerShip(fleet, player, preferred == null ? fleet.previousVehicleType(player) : preferred).map(this::snapshotOf);
     }
 
     synchronized int torpedoBoatCapacity(String team) {
@@ -348,7 +354,7 @@ public final class GameSession {
                 MathSupport.round(nowSeconds),
                 allShips().stream()
                         .filter(Vehicle::isVisibleInSnapshot)
-                        .map(Vehicle::snapshot)
+                        .map(this::snapshotOf)
                         .toList(),
                 torpedoes.stream()
                         .filter(torpedo -> "running".equals(torpedo.state()) || "airborne".equals(torpedo.state()))
@@ -387,7 +393,7 @@ public final class GameSession {
                 periscopeWarnings.snapshot(),
                 aircraftWarnings.snapshot(),
                 targetSelection.submarineDetections(nowSeconds),
-                wrecks.stream().map(Wreck::snapshot).toList(), mode, winningTeam
+                wrecks.stream().map(Wreck::snapshot).toList(), mode, winningTeam, List.copyOf(shipLosses)
         );
     }
 
@@ -488,7 +494,7 @@ public final class GameSession {
             for (Vehicle target : allShips()) {
                 if (target.isSubmarine() && "active".equals(target.state())
                         && target.position().distanceTo(center) <= charge.radius()
-                        && sinkShip(target, charge.playerId())) targets.add(target.id());
+                        && sinkShip(target, charge.playerId(), new LossCause(charge.shipId(), "depth-charge"))) targets.add(target.id());
             }
             depthCharges.set(i, new DepthChargeSnapshot(charge.id(), charge.shipId(), charge.playerId(), charge.lane(),
                     charge.releasedAt(), charge.explodesAt(), charge.x(), charge.z(), charge.heading(), charge.radius(), true, List.copyOf(targets), charge.readyAt()));
@@ -844,7 +850,7 @@ public final class GameSession {
             return;
         }
 
-        if (sinkShip(target.get(), creditFor(shooter.id(), shooterPlayerId))) {
+        if (sinkShip(target.get(), creditFor(shooter.id(), shooterPlayerId), new LossCause(shooter.id(), "flak"))) {
             recordClientPlaneHit(request, shooter, target.get());
         }
     }
@@ -928,7 +934,7 @@ public final class GameSession {
     /** Active bot destroyers people may join as gunners. */
     synchronized List<VehicleSnapshot> crewableBotShips() {
         return fleets.values().stream().flatMap(fleet -> fleet.activeShips().stream()
-                .filter(v -> v.isBotControlled() && fleet.isBotDestroyerSlot(v))).map(Vehicle::snapshot).toList();
+                .filter(v -> v.isBotControlled() && fleet.isBotDestroyerSlot(v))).map(this::snapshotOf).toList();
     }
 
     synchronized boolean bindBotCrew(String crewKey, String team, String shipId) {
@@ -994,6 +1000,7 @@ public final class GameSession {
         torpedoImpacts.removeIf(impact -> nowSeconds - impact.t() > TORPEDO_IMPACT_VISIBILITY_SECONDS);
         bombs.removeIf(bomb -> !"falling".equals(bomb.state()));
         bombImpacts.removeIf(impact -> nowSeconds - impact.t() > TORPEDO_IMPACT_VISIBILITY_SECONDS);
+        shipLosses.removeIf(loss -> nowSeconds - loss.t() > TORPEDO_IMPACT_VISIBILITY_SECONDS);
         flakProjectiles.removeIf(projectile -> !"flying".equals(projectile.state()));
         projectileHits.removeIf(hit -> nowSeconds - hit.t() > FLAK_HIT_VISIBILITY_SECONDS);
         flakImpacts.removeIf(impact -> nowSeconds - impact.t() > FLAK_HIT_VISIBILITY_SECONDS);
@@ -1028,6 +1035,7 @@ public final class GameSession {
         torpedoImpacts.removeIf(impact -> nowSeconds - impact.t() > TORPEDO_IMPACT_VISIBILITY_SECONDS);
         bombs.removeIf(bomb -> !"falling".equals(bomb.state()));
         bombImpacts.removeIf(impact -> nowSeconds - impact.t() > TORPEDO_IMPACT_VISIBILITY_SECONDS);
+        shipLosses.removeIf(loss -> nowSeconds - loss.t() > TORPEDO_IMPACT_VISIBILITY_SECONDS);
         flakProjectiles.removeIf(projectile -> !"flying".equals(projectile.state()));
         projectileHits.removeIf(hit -> nowSeconds - hit.t() > FLAK_HIT_VISIBILITY_SECONDS);
         flakImpacts.removeIf(impact -> nowSeconds - impact.t() > FLAK_HIT_VISIBILITY_SECONDS);
@@ -1699,7 +1707,7 @@ public final class GameSession {
     }
 
     private void sinkShipByRam(Vehicle target, Vehicle attacker) {
-        boolean sunk = sinkShip(target, attacker.controlledBy());
+        boolean sunk = sinkShip(target, attacker.controlledBy(), new LossCause(attacker.id(), "ram"));
         if (sunk) {
             recordRamHit(attacker, target);
         }
@@ -1888,7 +1896,7 @@ public final class GameSession {
             if ("airborne".equals(torpedo.state())) {
                 airborneTorpedoHitsScoutPlane(torpedo)
                         .ifPresent(plane -> {
-                            sinkShip(plane, shooterController(torpedo.shipId()));
+                            sinkShip(plane, shooterController(torpedo.shipId()), new LossCause(torpedo.shipId(), "torpedo"));
                             torpedo.hit();
                             recordTorpedoImpact(torpedo, "plane-hit", plane.id());
                         });
@@ -1914,7 +1922,7 @@ public final class GameSession {
                     .filter(ship -> torpedoHitsShip(torpedo, ship))
                     .findFirst()
                     .ifPresent(ship -> {
-                        sinkShip(ship, shooterController(torpedo.shipId()));
+                        sinkShip(ship, shooterController(torpedo.shipId()), new LossCause(torpedo.shipId(), "torpedo"));
                         sinkPointBlankSubmarineShooter(torpedo);
                         torpedo.hit();
                         recordTorpedoImpact(torpedo, "ship-hit", ship.id());
@@ -1930,7 +1938,7 @@ public final class GameSession {
                     .filter(ship -> magneticPistolFires(torpedo, ship))
                     .findFirst()
                     .ifPresent(ship -> {
-                        sinkShip(ship, shooterController(torpedo.shipId()));
+                        sinkShip(ship, shooterController(torpedo.shipId()), new LossCause(torpedo.shipId(), "torpedo"));
                         sinkPointBlankSubmarineShooter(torpedo);
                         torpedo.hit();
                         recordTorpedoImpact(torpedo, "ship-hit", ship.id());
@@ -2021,7 +2029,8 @@ public final class GameSession {
                 .filter(Vehicle::isSubmarine)
                 .filter(ship -> "active".equals(ship.state()))
                 .filter(ship -> distanceFromTorpedoToSubmarineHull(torpedo, ship) <= SUBMARINE_POINT_BLANK_TORPEDO_DANGER_RANGE)
-                .ifPresent(this::sinkShip);
+                // Its own torpedo, fired at point-blank range.
+                .ifPresent(ship -> sinkShip(ship, null, new LossCause(ship.id(), "torpedo")));
     }
 
     private double distanceFromTorpedoToSubmarineHull(Torpedo torpedo, Vehicle ship) {
@@ -2159,7 +2168,7 @@ public final class GameSession {
                 if (strike != null) { struck = ship; break; }
             }
             if (struck != null) {
-                sinkShip(struck, shooterController(bomb.shipId()));
+                sinkShip(struck, shooterController(bomb.shipId()), new LossCause(bomb.shipId(), "bomb"));
                 recordBombImpact(bomb, "ship-hit", struck.id(), strike);
             } else {
                 recordBombImpact(bomb, "sea-hit", null, bomb.position());
@@ -2254,11 +2263,11 @@ public final class GameSession {
                                 LocalHullPoint point = localHullPoint(new Vector2(hit.x(), hit.z()), freighter);
                                 freighter.underFireUntil = nowSeconds + FREIGHTER_UNDER_FIRE_SECONDS;
                                 if (freighter.takeHullHit(point.forward(), point.right())) {
-                                    sinkShip(freighter, creditFor(projectile.shipId(), projectile.shooterPlayerId()));
+                                    sinkShip(freighter, creditFor(projectile.shipId(), projectile.shooterPlayerId()), shellCause(projectile));
                                     recordProjectileHit(projectile, hit);
                                 }
                             } else if (hit.sinks()) {
-                                sinkShip(hit.ship(), creditFor(projectile.shipId(), projectile.shooterPlayerId()));
+                                sinkShip(hit.ship(), creditFor(projectile.shipId(), projectile.shooterPlayerId()), shellCause(projectile));
                                 recordProjectileHit(projectile, hit);
                             }
                             projectile.hit();
@@ -2648,7 +2657,16 @@ public final class GameSession {
     }
 
     private boolean sinkShip(Vehicle ship, String creditedPlayerId) {
+        return sinkShip(ship, creditedPlayerId, null);
+    }
+
+    private static LossCause shellCause(FlakProjectile projectile) {
+        return new LossCause(projectile.shipId(), projectile.id().startsWith("cannon-") ? "cannon" : "flak");
+    }
+
+    private boolean sinkShip(Vehicle ship, String creditedPlayerId, LossCause cause) {
         String sunkController = ship.controlledBy();
+        designations.assign(ship); // the wreck keeps the name it sank under
         Vehicle wreckShip = ship.copyForWreck();
         // Worth by ship, sunk by friend or foe: torpedo boat 1, freighter 2, destroyer and submarine 3.
         int value = shipValue(ship);
@@ -2678,8 +2696,36 @@ public final class GameSession {
         // Everyone else aboard a lost destroyer shares the blame with one point.
         for (String member : crew)
             if (!member.equals(sunkController) && isHumanController(member)) killsByPlayer.merge(member, SCORE_CREW_SUNK, Integer::sum);
+        recordShipLoss(wreckShip, sunkController, crew, creditedPlayerId, cause);
         Optional.ofNullable(fleets.get(ship.teamId())).ifPresent(fleet -> fleet.releaseShip(ship.id()));
         return true;
+    }
+
+    /** The lost ship as it was when it went down (the fleet hands it back to the bots right after). */
+    private void recordShipLoss(Vehicle lost, String captain, Set<String> crew, String creditedPlayerId, LossCause cause) {
+        var aboard = new ArrayList<String>();
+        if (isHumanController(captain)) aboard.add(captain);
+        for (String member : crew) if (isHumanController(member) && !aboard.contains(member)) aboard.add(member);
+        Vehicle source = cause == null ? null : findShipById(cause.shipId())
+                .or(() -> wrecks.stream().map(Wreck::ship).filter(w -> w.id().equals(cause.shipId())).reduce((a, b) -> b))
+                .orElse(null);
+        // A ship that sank itself, or the wreck it went down beside, is no one's success.
+        boolean self = source != null && source.id().equals(lost.id());
+        String sourceCaptain = source == null || self || !isHumanController(source.controlledBy()) ? null : source.controlledBy();
+        if (cause != null && "wreck".equals(cause.weapon())) sourceCaptain = null;
+        shipLosses.add(new ShipLossSnapshot(
+                "loss-" + nextShipLossId++,
+                MathSupport.round(nowSeconds),
+                lost.id(), lost.teamId(), designations.assign(lost), lost.vehicleType(),
+                isHumanController(captain) ? captain : null, List.copyOf(aboard),
+                cause == null ? null : cause.weapon(),
+                source == null ? null : source.id(),
+                source == null ? null : source.teamId(),
+                source == null ? null : designations.assign(source),
+                source == null ? null : source.vehicleType(),
+                sourceCaptain,
+                isHumanController(creditedPlayerId) && !self ? creditedPlayerId : null,
+                MathSupport.round(lost.position().x()), MathSupport.round(lost.position().z())));
     }
 
     List<BotWreckObstacle> botWreckObstacles() {
@@ -2725,7 +2771,7 @@ public final class GameSession {
                     if (!WreckPhysics.hits(wreck,sampleAge,sample)) continue;
                     // Any sinking hull drags a submarine down; every other ship is only stopped by it.
                     if (target.isSubmarine()) {
-                        if (sinkShip(target, null)) {
+                        if (sinkShip(target, null, new LossCause(wreck.ship().id(), "wreck"))) {
                             ramHits.add(new RamHitSnapshot("wreck-hit-"+wreck.id()+"-"+target.id()+"-"+current.lifeId(),
                                     wreck.ship().teamId(),wreck.ship().id(),target.id(),sample.x(),sample.z(),nowSeconds,"wreck-collision"));
                         }
@@ -3368,6 +3414,12 @@ public final class GameSession {
             state = "finished";
             winningTeam = survivors == 1 ? survivor : null;
         }
+    }
+
+    /** A ship's state for the clients, always with its fixed designation. */
+    private VehicleSnapshot snapshotOf(Vehicle ship) {
+        designations.assign(ship);
+        return ship.snapshot();
     }
 
     private List<Vehicle> allShips() {

@@ -2000,6 +2000,16 @@ class GameSessionTest {
         GameSnapshot snapshot = session.snapshot();
         assertEquals("ship-hit", snapshot.bombImpacts().get(0).reason());
         assertEquals("sunk", findShip(snapshot, "dark-1").state());
+        // One report says what went down, how, and who did it: the person in the plane, not a ship id.
+        ShipLossSnapshot loss = snapshot.shipLosses().get(0);
+        assertEquals("dark-1", loss.shipId());
+        assertTrue(loss.designation().startsWith("Z "), loss.designation());
+        assertEquals("bomb", loss.weapon());
+        assertEquals("light-1", loss.causeShipId());
+        assertEquals("player-BP-test", loss.shooterId());
+        assertEquals("player-BP-test", loss.causeCaptainId());
+        assertNull(loss.captainId(), "A bot destroyer has no captain to name");
+        assertEquals(List.of(), loss.crew());
     }
 
     private GameSetup bombRange(VehicleSetup target) {

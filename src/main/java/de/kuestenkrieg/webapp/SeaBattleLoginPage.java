@@ -141,7 +141,7 @@ public class SeaBattleLoginPage {
                             player.initials(),
                             teamId,
                             teamLabel(teamId),
-                            ship == null ? "-" : ship.id().toUpperCase(Locale.ROOT).replace("-", " "),
+                            ship == null ? "-" : ship.designation(),
                             playerId == null ? 0 : kills.getOrDefault(playerId, 0),
                             ship == null ? "-" : mapSector(ship.x(), ship.z()));
                 })
