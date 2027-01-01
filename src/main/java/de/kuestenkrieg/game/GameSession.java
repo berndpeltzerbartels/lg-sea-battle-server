@@ -1065,8 +1065,9 @@ public final class GameSession {
         List<Vehicle> surfaceShips = activeShips.stream()
                 .filter(ship -> !ship.isScoutPlane())
                 .toList();
+        // People at the guns of a bot destroyer get the same lookout reports as a helmsman.
         List<Vehicle> humanSurfaceShips = surfaceShips.stream()
-                .filter(this::isHumanControlled)
+                .filter(ship -> isHumanControlled(ship) || hasHumanCrew(ship))
                 .toList();
         RadarService.VisibilityCache visibilityCache = radarService.visibilityCache(worldMap, activeShips);
         periscopeWarnings.update(nowSeconds, humanSurfaceShips, visibilityCache, worldMap);
@@ -1150,6 +1151,11 @@ public final class GameSession {
         BotTargetSituation situation = new BotTargetSituation(this, plane, candidates, visibilityCache, targetReservations);
         targetSelection.observe(situation, tick);
         return Optional.ofNullable(situation.validate(targetSelection.select(situation, tick)));
+    }
+
+    private boolean hasHumanCrew(Vehicle ship) {
+        Set<String> crew = botCrewPlayersByShipId.get(ship.id());
+        return crew != null && crew.stream().anyMatch(this::isHumanController);
     }
 
     boolean isHumanControlled(Vehicle ship) {
@@ -2145,16 +2151,19 @@ public final class GameSession {
                 continue;
             }
 
-            allShips().stream()
-                    .filter(ship -> "active".equals(ship.state()))
-                    .filter(ship -> !ship.isScoutPlane())
-                    .filter(ship -> !ship.id().equals(bomb.shipId()))
-                    .filter(ship -> bombHitsShip(bomb, ship))
-                    .findFirst()
-                    .ifPresentOrElse(ship -> {
-                        sinkShip(ship, shooterController(bomb.shipId()));
-                        recordBombImpact(bomb, "ship-hit", ship.id());
-                    }, () -> recordBombImpact(bomb, "sea-hit", null));
+            Vehicle struck = null;
+            Vector2 strike = null;
+            for (Vehicle ship : allShips()) {
+                if (!"active".equals(ship.state()) || ship.isScoutPlane() || ship.id().equals(bomb.shipId())) continue;
+                strike = bombStrike(bomb, ship);
+                if (strike != null) { struck = ship; break; }
+            }
+            if (struck != null) {
+                sinkShip(struck, shooterController(bomb.shipId()));
+                recordBombImpact(bomb, "ship-hit", struck.id(), strike);
+            } else {
+                recordBombImpact(bomb, "sea-hit", null, bomb.position());
+            }
         }
     }
 
@@ -2537,22 +2546,38 @@ public final class GameSession {
         }
     }
 
-    private boolean bombHitsShip(Bomb bomb, Vehicle ship) {
-        if (ship.position().distanceTo(bomb.position()) > BOMB_HIT_RADIUS * TORPEDO_BOAT_MODEL_SCALE) {
-            return false;
+    /**
+     * Where a bomb strikes this ship, or null. The hull is the whole outline of the ship type (a destroyer
+     * and a freighter are longer than a torpedo boat). Along its last piece of path the bomb first meets
+     * the deck: seen from the ship, that is where it lands, even if the sea below lies beside the hull.
+     */
+    private Vector2 bombStrike(Bomb bomb, Vehicle ship) {
+        HullProfile hull = HullProfile.of(ship);
+        Vector2 sea = bomb.position();
+        double reach = (hull.broadPhaseHalfLength() + BOMB_HULL_MARGIN) * TORPEDO_BOAT_MODEL_SCALE
+                + bomb.pointAtAltitude(bomb.previousAltitude()).distanceTo(sea);
+        if (ship.position().distanceTo(sea) > reach) return null;
+        final int steps = 8;
+        for (int step = 0; step < steps; step++) {
+            double altitude = bomb.previousAltitude() * (1 - (double) step / steps);
+            Vector2 point = bomb.pointAtAltitude(altitude);
+            if (!pointHitsShipHull(point, ship, BOMB_HULL_MARGIN)) continue;
+            LocalHullPoint local = localHullPoint(point, ship);
+            if (localShipY(altitude, ship, TORPEDO_BOAT_MODEL_SCALE) <= hull.deckYAt(local.forward())) return point;
         }
-        return pointHitsShipHull(bomb.position(), ship, BOMB_HULL_MARGIN);
+        // At the sea surface over the hull, as before (this also covers a submarine below).
+        return pointHitsShipHull(sea, ship, BOMB_HULL_MARGIN) ? sea : null;
     }
 
-    private void recordBombImpact(Bomb bomb, String reason, String targetShipId) {
+    private void recordBombImpact(Bomb bomb, String reason, String targetShipId, Vector2 point) {
         bombImpacts.add(new BombImpactSnapshot(
                 bomb.id(),
                 bomb.teamId(),
                 bomb.shipId(),
                 targetShipId,
                 reason,
-                MathSupport.round(bomb.position().x()),
-                MathSupport.round(bomb.position().z()),
+                MathSupport.round(point.x()),
+                MathSupport.round(point.z()),
                 MathSupport.round(nowSeconds)
         ));
     }

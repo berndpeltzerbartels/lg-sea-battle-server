@@ -1304,7 +1304,8 @@ class GameSessionTest {
         dropBombsFromScoutPlane(session, plane, 2.8);
 
         plane.applyScoutPlaneWeaponState(new Vector2(0, 40), 80, 0, 14.5, 0);
-        session.update(0.13, radarService, navigationService, session.worldMap());
+        // Just past the second bomb's release, one interval after the first.
+        session.update(GameRules.BOMB_RELEASE_INTERVAL_SECONDS + 0.01, radarService, navigationService, session.worldMap());
 
         List<BombSnapshot> bombs = session.snapshot().bombs();
         assertTrue(bombs.size() >= 2);
@@ -1986,6 +1987,40 @@ class GameSessionTest {
 
         assertEquals("sunk", findShip(snapshot, "dark-U1").state());
         assertEquals("ship-hit", snapshot.bombImpacts().get(0).reason());
+    }
+
+    @Test
+    void aBombOnTheBowOfADestroyerSinksIt() {
+        // Where the first bomb meets the open sea, with the target far away.
+        Vector2 landing = firstBombImpact(new GameSession(bombRange(ship("dark-1", "dark", 400, 400, 0, "scenario", ENGINE_STOP, 0, 99, "destroyer"))));
+        // The destroyer reaches 7.8 model units forward: its bow, beyond the torpedo boat's length, lies on that spot.
+        Vector2 centre = landing.subtract(Vector2.fromHeading(0).scale(7.2 * TORPEDO_BOAT_MODEL_SCALE));
+        GameSession session = new GameSession(bombRange(ship("dark-1", "dark", centre.x(), centre.z(), 0, "scenario", ENGINE_STOP, 0, 99, "destroyer")));
+        firstBombImpact(session);
+        GameSnapshot snapshot = session.snapshot();
+        assertEquals("ship-hit", snapshot.bombImpacts().get(0).reason());
+        assertEquals("sunk", findShip(snapshot, "dark-1").state());
+    }
+
+    private GameSetup bombRange(VehicleSetup target) {
+        return new GameSetup("bomb-bow-test", new WorldMap(9035, List.of()),
+                List.of(new FleetSetup("light", List.of(ship("light-1", "light", -300, -300, 0, "bot", 5, 0, 0))),
+                        new FleetSetup("dark", List.of(target))),
+                List.of(new Vector2(0, 0), new Vector2(20, 0)));
+    }
+
+    private Vector2 firstBombImpact(GameSession session) {
+        session.updatePlayerState(
+                new PlayerStateUpdate("player-BP-test", "light", 0, 0, 0, 8, 0, 7, 0, 0, false, "scout-plane"),
+                navigationService, session.worldMap());
+        session.dropBomb(new BombDropRequest("player-BP-test", "light", 0, 1, 0, 0, 0, 0, "scout-plane"));
+        GameSnapshot snapshot = session.snapshot();
+        for (int index = 0; index < 30 && snapshot.bombImpacts().isEmpty(); index += 1) {
+            session.update(0.1, radarService, navigationService, session.worldMap());
+            snapshot = session.snapshot();
+        }
+        BombImpactSnapshot impact = snapshot.bombImpacts().get(0);
+        return new Vector2(impact.x(), impact.z());
     }
 
     @Test
